@@ -1,0 +1,8 @@
+# The sdist: the package (found by setuptools), its tests, its documentation and the MCP
+# client configurations. Not shipped: the CI configuration and local build output.
+include CHANGELOG.md README.en.md
+graft docs
+prune docs/_build
+graft tests
+graft mcp
+global-exclude __pycache__ *.py[cod] .DS_Store

@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The home page's opening block and cards; everything else is the theme's. */
+.hero {
+  margin: 0.5rem 0 2rem;
+  padding: 2.2rem 2rem;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(135deg, #153a8a 0%, #1f5fd1 55%, #23a6c9 100%);
+}
+.hero p { margin: 0; }
+.hero .hero-title { font-size: 2.3rem; font-weight: 700; letter-spacing: -0.02em; }
+.hero .hero-sub { margin-top: 0.3rem; font-size: 1.05rem; opacity: 0.85; }
+.hero .hero-text { margin-top: 1rem; font-size: 1.1rem; line-height: 1.6; max-width: 46rem; }
+.sd-card { border-radius: 10px; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.sd-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(31, 95, 209, 0.18); }
+.sd-card .sd-card-title { font-weight: 650; }
+table.docutils { font-size: 0.93em; }
+article h1 { letter-spacing: -0.015em; }

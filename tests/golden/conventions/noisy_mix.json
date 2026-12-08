@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "reference_run": "reference-2026-11",
+  "seed": 0,
+  "shots": 100000,
+  "input_sha256": "6019f5fbb3bbb59fa6a1d1f2d3d99969e208b4335692804c5238735295aa965d",
+  "counts": {
+    "000": 11278,
+    "001": 3138,
+    "010": 30867,
+    "011": 8256,
+    "100": 8739,
+    "101": 2132,
+    "110": 28319,
+    "111": 7271
+  },
+  "metadata": {
+    "dispatch_path": "state_vector"
+  }
+}

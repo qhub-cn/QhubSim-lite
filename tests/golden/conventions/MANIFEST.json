@@ -1,0 +1,127 @@
+{
+  "description": "Reference counts for the convention circuits, recorded from an independent implementation of the same OpenQASM 3 dialect in one run. Each entry names the golden, its circuit and the circuit's SHA-256, the run's settings and the route the reference recorded.",
+  "reference_run": "reference-2026-11",
+  "runs": [
+    {
+      "golden": "gates1q.json",
+      "input": "tests/fixtures/conventions/gates1q.qasm",
+      "input_sha256": "84c666bc394c0e353ba90d76bae9b4257fff82f9a3b12e223960f6aa6ec1a823",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "state_vector"
+    },
+    {
+      "golden": "gates2q.json",
+      "input": "tests/fixtures/conventions/gates2q.qasm",
+      "input_sha256": "949db6d93c92af99882442d6783ab7bb703761d8d4110e0c07f2ca0af8d173f7",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "state_vector"
+    },
+    {
+      "golden": "modifiers.json",
+      "input": "tests/fixtures/conventions/modifiers.qasm",
+      "input_sha256": "8d9007016e10a176b1d7c2f58c5b1bac8dd4a3ac7766ecd5e2627263f12ee56c",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "state_vector"
+    },
+    {
+      "golden": "gphase_bodies.json",
+      "input": "tests/fixtures/conventions/gphase_bodies.qasm",
+      "input_sha256": "235030ddf6c4f56f9218965ae3ae9f0ccbed4abf3d2515e37d7cc1f95be95ca5",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "state_vector"
+    },
+    {
+      "golden": "broadcast_cond.json",
+      "input": "tests/fixtures/conventions/broadcast_cond.qasm",
+      "input_sha256": "5af9529a7ac7a16c5646b55ea19e61a85e1b8cada9c29726112417c433b659b2",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "shot_branching"
+    },
+    {
+      "golden": "clifford6.json",
+      "input": "tests/fixtures/conventions/clifford6.qasm",
+      "input_sha256": "40fd6b13475d7432551c56bda63713ae0652fdee1666c5c52e850b3fb224f838",
+      "method": "auto",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "stabilizer"
+    },
+    {
+      "golden": "pauli_distinct.json",
+      "input": "tests/fixtures/conventions/pauli_distinct.qasm",
+      "input_sha256": "3a95e3dda4cafbe3a8f6ba5d6a7f24989a00c58c40dfa376464e1d4da55f4de9",
+      "method": "auto",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "stabilizer"
+    },
+    {
+      "golden": "stack_order.json",
+      "input": "tests/fixtures/conventions/stack_order.qasm",
+      "input_sha256": "1dd1323b794d8b32268f1d0719492af354db38bdc5a18c1e4fdc15bad247d4db",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "per_trajectory",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "state_vector"
+    },
+    {
+      "golden": "noisy_mix.json",
+      "input": "tests/fixtures/conventions/noisy_mix.qasm",
+      "input_sha256": "6019f5fbb3bbb59fa6a1d1f2d3d99969e208b4335692804c5238735295aa965d",
+      "method": "statevector",
+      "precision": "double",
+      "sampling_mode": "per_trajectory",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "state_vector"
+    },
+    {
+      "golden": "noisy_mix_dm.json",
+      "input": "tests/fixtures/conventions/noisy_mix.qasm",
+      "input_sha256": "6019f5fbb3bbb59fa6a1d1f2d3d99969e208b4335692804c5238735295aa965d",
+      "method": "density_matrix",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "density_matrix"
+    },
+    {
+      "golden": "noise06_dm.json",
+      "input": "tests/fixtures/noise/06_noisy_layers_nonclifford.qasm",
+      "input_sha256": "523e05b2ef317649284a5cc8c0d72f0d6347e95cca01068901eb065b481595ba",
+      "method": "density_matrix",
+      "precision": "double",
+      "sampling_mode": "average",
+      "seed": 0,
+      "shots": 100000,
+      "dispatch_path": "density_matrix"
+    }
+  ]
+}
