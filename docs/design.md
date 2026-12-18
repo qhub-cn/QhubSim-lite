@@ -108,53 +108,63 @@ How a fused gate is applied to the state is the choice that shapes everything el
 Three numbers per backend come from measurement: in `engine.py` the default fusion width
 (`DEFAULT_FUSION_WIDTH`) and the widest dense block applied by slices instead of a GEMM
 (`DENSE_SLICE_MAX_WIDTH`), in `channel_apply.py` the share of rows at which a channel
-occurrence takes the stacked per-row product (`STACKED_MIN_SHARE`, last below). They were
-chosen on an earlier sweep of the same kind; the figures here are those of a later run of
-the same measurements (November 2026), and the choices follow from them. All in single
-precision. The two widths: each setting in its own process, median of 3 timed runs after one
-discarded warm-up run (the 3 runs of a job agreed within 0.5 % on the GPUs and 1.8 % on the
-CPU). The share: both paths in one process, one after the other on the same batch, median of
-5 timed calls after one untimed (3 on the CPU). Machines:
-- an NVIDIA GH200 (Grace Hopper, 96 GiB), cupy-cuda13x 14.2.0;
+occurrence takes the stacked per-row product (`STACKED_MIN_SHARE`, last below). A fourth is
+in `_gpu_kernels.py`: the widest block a GPU applies by its in-place kernel
+(`RAW_MAX_TARGETS`, `HIP_MAX_TARGETS`). All in single precision; each setting in its own
+process, median of 3 timed runs after one discarded warm-up run. Machines:
+- an NVIDIA GH200 (Grace Hopper, 96 GiB), cupy-cuda13x 14.2.0, and the 70 Neoverse-V2 cores
+  of the same node for NumPy 2.4.6;
 - one GCD of an AMD MI250X (64 GiB), amd-cupy 13.5.1, ROCm 7.0.2;
 - a node with 2 × AMD EPYC 7763 (128 cores), NumPy 2.4.6 with its bundled OpenBLAS 0.3.31,
   which caps itself at 64 threads.
 
 [performance.md](performance.md) has the timings of the benchmark circuits.
 
-**Fusion width.** `compute_time_s` in seconds, rand28x50 on the GPUs and rand24x50 on
-the CPU, 1-qubit dense blocks by slices and wider ones by GEMM (the routing chosen below).
+**Fusion width and the in-place kernel.** `compute_time_s` in seconds, December 2026:
+rand28x50 on the GPUs and rand24x50 on the CPUs.
 
-| fusion width | GH200 | MI250X GCD | EPYC, 128 cores |
-|---|---|---|---|
-| 0 (none) | 7.64 | 20.8 | 89.2 |
-| 2 | 5.62 | 22.3 | 35.3 |
-| 3 | 2.05 | 8.96 | 19.2 |
-| 4 | 1.61 | 5.93 | 25.8 |
-| 5 | 1.01 | 4.31 | 21.2 |
-| 6 | **0.967** | 4.80 | 26.7 |
-| 7 | 0.986 | **3.39** | **17.8** |
+| fusion width | GH200 | MI250X GCD | Neoverse-V2, 70 cores | EPYC, 128 cores |
+|---|---|---|---|---|
+| 3 | **0.537** | 1.61 | 1.47 | 7.73 |
+| 4 | 0.612 | **1.60** | 1.23 | 5.81 |
+| 5 | 0.660 | 4.31 | 0.911 | 4.29 |
+| 6 | 0.971 | 4.80 | 0.920 | 3.62 |
+| 7 | 0.992 | 3.40 | **0.903** | **2.95** |
 
-Each GPU column is one job on one node. The CPU column pools three jobs on three nodes:
-widths 2 to 7 in the first, 3 to 7 again in the second (their medians of widths 4 and 5
-differ by 7 % between the two nodes), width 0 in the third. Widths above 7 were not
-measured.
+On a GPU a block of up to 5 qubits is one in-place pass (`_gpu_kernels.apply_in_place`),
+and a wider one a transpose-copy and a GEMM. The kernel's time grows with the block: on the
+GH200 at 30 qubits 5.5, 5.7, 6.2, 7.9 and 12.9 ms for 1 to 5 qubits, and 33.5 ms for 6,
+against 21.9 ms for the copy and the GEMM of 6. Hence the kernel up to 5 qubits there. On
+the MI250X the 5-qubit kernel is slower than the copy and the GEMM (rand28x50 at width 5:
+7.59 s by the kernel, 4.31 s by the GEMM), so ROCm devices take the kernel up to 4.
+With narrow blocks that cheap, CuPy's default width is 3: the best on the GH200 and within
+1 % of the best on the MI250X. At 20 qubits and below width 4 is faster by about a tenth
+(rand20x50 on the GH200: 8.7 ms against 9.8 ms), a few milliseconds per run.
 
-The rule: a backend's default is a width within 10 % of the best on every machine of that
-backend. CuPy takes 7: the best on the MI250X and 1.02 × the best on the GH200 (6). Neither
-neighbour qualifies: 5 is 1.27 × the MI250X's best, 6 is 1.42 ×. The choice holds for the
-sweep circuit only; the other benchmark circuits were not swept on the GPUs, and on the CPU
-the best width differs by circuit (below). The widths were chosen on circuits of the
-benchmark set (rand28x50 on the GPUs, rand24x50, qft24 and ghz28 on the CPU), which favours
-the defaults on those cells.
+On a CPU every block costs a transpose-copy and a GEMM whatever its width, so fewer, wider
+blocks win, and NumPy's default is 7: the best width for rand24x50 on both CPUs. qft24 and
+ghz28 are within 5 % of their best at 7 (EPYC: qft24 0.775 s at 6 and 0.807 s at 7, ghz28
+0.684 s and 0.704 s). Widths above 7 were not measured. The EPYC figures vary between nodes
+and jobs by more than a quarter (rand24x50 at width 7: 2.31, 2.93 and 2.95 s in three jobs).
 
-NumPy takes 3, outside the 10 % rule: no width is within 10 % of the best on all three CPU
-circuits (the second job, one node, widths 3 to 7: rand24x50 19.1, 26.7, 22.0, 26.5, 17.5 s;
-qft24 2.74, 2.27, 2.57, 2.88, 2.24 s; ghz28 8.17, 6.36, 10.7, 5.61, 11.7 s), and the
-fallback rule, the smallest total over the three, picks 3 (30.0 s; 7 31.4, 6 35.0, 5 35.3,
-4 35.3). The CPU curve is not monotonic on any of them.
+The widths were chosen on circuits of the benchmark set, which favours the defaults on those
+cells. Two cells the defaults do not suit: on the MI250X rand24x50 in double precision takes
+0.192 s at width 3 and 0.167 s at width 7; on the EPYC node the 12-qubit rand12x50 takes
+6.0 ms at width 7 and 4.7 ms at width 3.
 
-**Narrow dense blocks: slices or GEMM.** A micro-benchmark applies 128 gates on random
+**CPU threads.** NumPy runs a copy or an element-wise operation on one core. `StateBatch`
+cuts those passes into pieces for a thread pool (`_threads`), one thread per CPU of the
+process; the GEMMs stay on the BLAS's threads. A one-pass variant that also called the BLAS
+from the pool's threads was tried and dropped: with more calling threads than the OpenBLAS
+build's limit (64) it corrupted the heap on both CPU nodes. OpenBLAS's threads spin for a
+while after a GEMM. On the Arm node they kept the pool's threads off the cores: rand26x50 took
+6.7 s at width 7, and 3.6 s with `OPENBLAS_THREAD_TIMEOUT=8`, which the package therefore sets on Arm
+when it can (`qhubsim/__init__.py`). On the EPYC node the short spin was the slower setting
+(rand24x50 at width 6: 4.83 s against 3.55 s), so x86 keeps OpenBLAS's default.
+
+**Narrow dense blocks: slices or GEMM.** These figures are of the array operations alone,
+from November 2026, before the in-place kernel and the thread pool: a GPU now applies the
+narrow blocks by its kernel, and the CPU cuts the slices over its threads. A micro-benchmark applies 128 gates on random
 targets to a 26-qubit (GPU) or 22-qubit (CPU) state both ways. The table gives the slice
 path's time over the GEMM path's, with the two times per gate; below 1 the slices are faster.
 

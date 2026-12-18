@@ -10,9 +10,9 @@ Faster state-vector simulation on both backends; results are unchanged.
 - CPU: the passes NumPy runs on one core (transpose-copies, slice arithmetic, norms) are
   split over a pool of threads, one per CPU of the process (`QHUBSIM_NUM_THREADS`), and a
   dense block reuses one spare array instead of allocating per gate. The default fusion
-  width on NumPy is now 6.
-- `qhubsim` sets `OPENBLAS_THREAD_TIMEOUT=8` when it is imported before NumPy and the
-  variable is unset (`docs/reference.md`, "CPU threads").
+  width on NumPy is now 7.
+- On Arm, `qhubsim` sets `OPENBLAS_THREAD_TIMEOUT=8` when it is imported before NumPy and
+  the variable is unset (`docs/reference.md`, "CPU threads").
 
 ## 0.0.1
 

@@ -3,6 +3,59 @@
 Compute times, start-up costs and the largest circuits that run, measured in November 2026 on
 three machines. [Simulation methods](methods.md) explains the routes and methods named here.
 
+## The state vector since 0.0.1
+
+The static state-vector route was reworked after these tables were measured: on a GPU a
+block of up to 5 qubits (4 on AMD GPUs) is one in-place device kernel, and on a CPU the passes
+NumPy runs on one core are spread over a thread pool ([Design notes,
+"Thresholds"](design.md#thresholds)). `compute_time_s` in seconds, December 2026: version
+0.0.1 and the current code one after the other in one job on one node, each at its own default
+fusion width (0.0.1: 7 on the GPUs, 3 on the CPUs; now 3 and 7), median of 3 runs after a
+warm-up, 1000 shots, single precision unless a row says double. The machines are those below
+and the 70 Neoverse-V2 cores of the GH200 node (NumPy 2.4.6, OpenBLAS at 64 threads on the
+EPYC node).
+
+| Circuit | GH200 0.0.1 | now | MI250X 0.0.1 | now |
+|---|---|---|---|---|
+| `rand12x50` | 0.00841 | 0.00604 | 0.0115 | 0.0101 |
+| `rand16x50` | 0.0128 | 0.00738 | 0.0191 | 0.0130 |
+| `rand20x50` | 0.0172 | 0.0103 | 0.0258 | 0.0171 |
+| `rand24x50` | 0.0524 | 0.0368 | 0.118 | 0.106 |
+| `rand24x50`, double | 0.0618 | 0.0591 | 0.171 | 0.193 |
+| `rand28x50` | 0.982 | 0.535 | 3.43 | 1.60 |
+| `rand28x50`, double | 1.29 | 0.954 | 4.83 | 3.28 |
+| `rand30x50` | 4.59 | 2.25 | 15.4 | 6.52 |
+| `rand31x50` | 9.94 | 4.67 | 36.3 | 13.4 |
+| `rand32x50` | 23.5 | 9.53 | – | – |
+| `qft20` | 0.00578 | 0.00535 | 0.00760 | 0.00668 |
+| `qft24` | 0.00997 | 0.00857 | 0.0199 | 0.0170 |
+| `qft28` | 0.132 | 0.0941 | 0.363 | 0.247 |
+| `ghz28` (`method="statevector"`) | 0.0370 | 0.0255 | 0.109 | 0.101 |
+| `ccx20x20` | 0.00928 | 0.00726 | 0.0141 | 0.0114 |
+
+| Circuit | Neoverse-V2 0.0.1 | now | EPYC 0.0.1 | now |
+|---|---|---|---|---|
+| `rand12x50` | 0.00345 | 0.00337 | 0.00426 | 0.00625 |
+| `rand16x50` | 0.0470 | 0.0197 | 0.0675 | 0.0706 |
+| `rand20x50` | 0.515 | 0.0849 | 1.29 | 0.198 |
+| `rand20x50`, double | 0.794 | 0.110 | 2.17 | 0.277 |
+| `rand24x50` | 9.53 | 0.912 | 19.3 | 2.93 |
+| `rand24x50`, double | 16.4 | 1.60 | 40.7 | 4.35 |
+| `rand26x50` | 45.7 | 3.55 | 71.0 | 8.24 |
+| `qft20` | 0.0771 | 0.0236 | 0.222 | 0.0551 |
+| `qft24` | 1.58 | 0.214 | 2.77 | 0.803 |
+| `ghz28` (`method="statevector"`) | 7.29 | 0.550 | 8.26 | 0.701 |
+| `ccx20x20` | 0.220 | 0.0439 | 0.669 | 0.105 |
+
+Three cells are slower than in 0.0.1: `rand24x50` in double precision on the MI250X, and the
+two smallest circuits on the EPYC node (`rand12x50` by 2 ms). On the Neoverse cores the
+current code ran with `OPENBLAS_THREAD_TIMEOUT=8`, which the package sets on Arm
+([Reference, "CPU threads"](reference.md#cpu-threads)), and 0.0.1 without it. The other routes
+share the kernels; a few cells on the GH200, same protocol: `noise20d20` 9.78 s (20.8 in the
+table below), `depol20d20` 6.15 s (12.8), `nfeedback20` 1.29 s (4.05), `feedback22` 0.210 s
+(0.223), `feedback20r14` 0.760 s (1.06), `noiselayers14` 0.305 s (0.649). Everything from
+here on is the November measurement of 0.0.1.
+
 ## Machines
 
 | Machine | Software | Allocation |
@@ -27,7 +80,7 @@ The tables call them GH200, MI250X and EPYC.
   three nodes. Every result was checked for its route, shots, seed, precision and sampling
   mode.
 - Seed 0, 1000 shots and single precision unless a row says otherwise, and the default fusion
-  width: 7 on the GPUs and 3 on the CPU, at most 4 on the density matrix. Noisy circuits run
+  width of 0.0.1: 7 on the GPUs and 3 on the CPU, at most 4 on the density matrix. Noisy circuits run
   in the default `average` mode with 1060 trajectories; a `per_trajectory` row runs one
   trajectory per shot.
 - Where the timer starts: the static state-vector route allocates its state before
@@ -243,11 +296,11 @@ The stabilizer tableau on the EPYC node, 1000 shots, the circuits built as IR pa
   mode and `nfeedback20` ran 16 shots there, where the GPUs ran 1000. At 57.1 s and 14.3 s
   for 16, their 1000-shot runs (and the 1060 trajectories of the `average` mode) did not fit a
   30-minute job.
-- **The default fusion widths** (7 on CuPy, 3 on NumPy) were chosen on circuits of this set
+- **The default fusion widths of 0.0.1** (7 on CuPy, 3 on NumPy) were chosen on circuits of this set
   (`rand28x50` on the GPUs; `rand24x50`, `qft24` and `ghz28` on the CPU;
   [Design notes, "Thresholds"](design.md#thresholds)), so they may suit these cells better
   than other circuits.
 - **Spread between repetitions:** within 14 % on every cell. The MI250X shared its node with 1
   to 7 other jobs; its repetitions agree within 10 %.
-- **Threads on the EPYC node:** NumPy's OpenBLAS uses at most 64 of the 128 cores, and NumPy's
-  element-wise operations one.
+- **Threads on the EPYC node:** NumPy's OpenBLAS uses at most 64 of the 128 cores, and in
+  0.0.1 NumPy's element-wise operations one.

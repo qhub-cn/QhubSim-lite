@@ -381,7 +381,7 @@ measurements behind each threshold. In short:
   map once, when probabilities or the state vector are read. A dense block costs one copy of
   the state instead of two.
 - **Fusion.** One greedy pass merges neighbouring gates into blocks while their qubits number
-  at most the fusion width (6 on NumPy and 3 on CuPy, chosen by measurement), and runs of
+  at most the fusion width (7 on NumPy and 3 on CuPy, chosen by measurement), and runs of
   diagonal gates into diagonal blocks of up to 10 qubits. A gate may join an earlier block when
   the blocks after it act on other qubits; it looks at most 32 blocks back. Measurements,
   resets, barriers, `if` statements and noisy gates are not crossed.
