@@ -12,9 +12,11 @@ pip install -e ".[test]"
 pytest
 ```
 
-- Every array test runs once per backend, `numpy` and `cupy`. The `cupy` cases are skipped
-  when CuPy cannot use a GPU; set `QHUBSIM_REQUIRE_GPU=1` to make them fail instead, so that a
-  broken GPU install cannot pass as skips.
+- Every array test runs four times: `numpy`, `numpy-pieces` (the thread pool cutting the
+  small states of the tests into pieces, as it does a large state), `cupy`, and `cupy-arrays`
+  (the device kernels switched off, so the array code runs on the GPU). The `cupy` cases
+  are skipped when CuPy cannot use a GPU; set `QHUBSIM_REQUIRE_GPU=1` to make them fail
+  instead, so that a broken GPU install cannot pass as skips.
 - `pytest -m "not slow"` leaves out the tests marked slow: the single-precision
   sampler tail case (2^26 entries and 10^7 samples, about 1 GiB), the bias detectors of
   `tests/test_bias.py` (10^6 to 10^7 samples each) and the tableau routes' wall-clock bounds
