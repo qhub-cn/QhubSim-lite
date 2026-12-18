@@ -376,12 +376,15 @@ measurements behind each threshold. In short:
 - **Every core on a CPU.** NumPy copies and combines arrays on one core. The state is cut
   into pieces that a pool of threads works on side by side, so those passes use the memory
   bandwidth of the whole machine; the matrix products run on the BLAS library's threads.
+- **One copy for two blocks on a CPU.** When a block's qubits have to be moved, the same
+  copy moves the next block's qubits to the other end of the array, where its matrix product
+  needs no copy of its own.
 - **A lazy axis map.** After a matrix product the target qubits stay at the end of the array.
   Instead of moving them back, the state records which axis holds each qubit and resolves the
   map once, when probabilities or the state vector are read. A dense block costs one copy of
   the state instead of two.
 - **Fusion.** One greedy pass merges neighbouring gates into blocks while their qubits number
-  at most the fusion width (7 on NumPy and 3 on CuPy, chosen by measurement), and runs of
+  at most the fusion width (6 on NumPy and 3 on CuPy, chosen by measurement), and runs of
   diagonal gates into diagonal blocks of up to 10 qubits. A gate may join an earlier block when
   the blocks after it act on other qubits; it looks at most 32 blocks back. Measurements,
   resets, barriers, `if` statements and noisy gates are not crossed.

@@ -125,11 +125,11 @@ rand28x50 on the GPUs and rand24x50 on the CPUs.
 
 | fusion width | GH200 | MI250X GCD | Neoverse-V2, 70 cores | EPYC, 128 cores |
 |---|---|---|---|---|
-| 3 | **0.537** | 1.61 | 1.47 | 7.73 |
-| 4 | 0.612 | **1.60** | 1.23 | 5.81 |
-| 5 | 0.660 | 4.31 | 0.911 | 4.29 |
-| 6 | 0.971 | 4.80 | 0.920 | 3.62 |
-| 7 | 0.992 | 3.40 | **0.903** | **2.95** |
+| 3 | **0.537** | 1.61 | – | – |
+| 4 | 0.612 | **1.60** | 0.904 | 3.98 |
+| 5 | 0.660 | 4.31 | **0.733** | 3.13 |
+| 6 | 0.971 | 4.80 | 0.740 | 2.65 |
+| 7 | 0.992 | 3.40 | 0.861 | **2.62** |
 
 On a GPU a block of up to 5 qubits is one in-place pass (`_gpu_kernels.apply_in_place`),
 and a wider one a transpose-copy and a GEMM. The kernel's time grows with the block: on the
@@ -141,16 +141,23 @@ With narrow blocks that cheap, CuPy's default width is 3: the best on the GH200 
 1 % of the best on the MI250X. At 20 qubits and below width 4 is faster by about a tenth
 (rand20x50 on the GH200: 8.7 ms against 9.8 ms), a few milliseconds per run.
 
-On a CPU every block costs a transpose-copy and a GEMM whatever its width, so fewer, wider
-blocks win, and NumPy's default is 7: the best width for rand24x50 on both CPUs. qft24 and
-ghz28 are within 5 % of their best at 7 (EPYC: qft24 0.775 s at 6 and 0.807 s at 7, ghz28
-0.684 s and 0.704 s). Widths above 7 were not measured. The EPYC figures vary between nodes
-and jobs by more than a quarter (rand24x50 at width 7: 2.31, 2.93 and 2.95 s in three jobs).
+On a CPU a block costs a GEMM and at most one transpose-copy whatever its width, so few,
+wide blocks win. When a copy is made, the next dense block's qubits go to the top bits in
+the same copy if the two blocks share none, and that block's product (`u @ x` on the top
+bits) needs no copy; narrower blocks pair up more often, which moved the best width down
+from 7. NumPy's default is 6: within 4 % of the best on the five circuits swept on the
+Neoverse node (rand24x50, rand26x50 2.86 s against 2.71 s at 5, qft24, ghz28, rand20x50) and
+within 7 % on the EPYC node (rand26x50 6.92 s against 6.51 s at 7), where 7 is as good; 7
+is 14 to 17 % slower than the best for the random circuits on the Neoverse node. Widths above 7
+were not measured. The EPYC figures vary between nodes and jobs by more than a tenth.
 
 The widths were chosen on circuits of the benchmark set, which favours the defaults on those
-cells. Two cells the defaults do not suit: on the MI250X rand24x50 in double precision takes
-0.192 s at width 3 and 0.167 s at width 7; on the EPYC node the 12-qubit rand12x50 takes
-6.0 ms at width 7 and 4.7 ms at width 3.
+cells. A cell the default does not suit: on the MI250X rand24x50 in double precision takes
+0.192 s at width 3 and 0.167 s at width 7.
+
+A GPU pass that applies two or three blocks on disjoint qubits to each group of amplitudes
+at once was tried and dropped: with 2^6 amplitudes in a thread it was slower than one pass
+per block on the GH200 (rand30x50 3.20 s against 2.25 s).
 
 **CPU threads.** NumPy runs a copy or an element-wise operation on one core. `StateBatch`
 cuts those passes into pieces for a thread pool (`_threads`), one thread per CPU of the

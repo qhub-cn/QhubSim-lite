@@ -296,6 +296,48 @@ def test_a_split_batch_is_built_like_a_new_one(backend, precision):
         assert getattr(moved, name) == getattr(sb, name), name
 
 
+@pytest.mark.parametrize("order", ORDERS)
+def test_apply_dense_places_the_upcoming_qubits(backend, precision, monkeypatch, order):
+    """Given the next dense apply's qubits, NumPy moves them to the top bits in the copy it
+    makes anyway, and the next apply runs without one: at most one transpose-copy per pair of
+    applies on disjoint qubits, whatever the order of the qubits, and the states match the
+    reference. A hint that overlaps the targets, repeats a qubit or is out of range is
+    ignored. CuPy ignores the hint."""
+    copies: list[int] = []
+    real = StateBatch._transposed
+
+    def spy(self, a, shape, perm, out=None):
+        copies.append(1)
+        return real(self, a, shape, perm, out)
+
+    monkeypatch.setattr(StateBatch, "_transposed", spy)
+    rng = np.random.default_rng(77)
+    n, rows, k = 9, 2, 3
+    sb = StateBatch(backend, n, rows=rows, precision=precision)
+    ref = np.zeros((rows, 1 << n), dtype=np.complex128)
+    ref[:, 0] = 1
+    blocks = []
+    for _ in range(6):
+        first = pick(rng, n, k, order)
+        rest = [q for q in range(n) if q not in first]
+        second = [rest[i] for i in rng.permutation(len(rest))[:k]]
+        blocks += [first, second]
+    for i, qs in enumerate(blocks):
+        u = random_unitary(1 << k, rng)
+        sb.apply_dense(u, qs, blocks[i + 1] if i + 1 < len(blocks) else ())
+        ref = np.stack([apply_ref(r, u, qs, n) for r in ref])
+    made = len(copies)                    # reading the states back copies too
+    assert_states(sb, ref, precision)
+    if backend.name == "numpy":
+        assert 1 <= made <= len(blocks) // 2, made
+    for hint in ([blocks[0][0], 8], [4, 4, 5], [n, 0, 1], ["x"], list(range(n))):
+        qs = pick(rng, n, k, order)
+        u = random_unitary(1 << k, rng)
+        sb.apply_dense(u, qs, hint)
+        ref = np.stack([apply_ref(r, u, qs, n) for r in ref])
+    assert_states(sb, ref, precision)
+
+
 def test_tall_products_split_into_chunks(backend, precision, monkeypatch, array_kernels):
     """With the GEMM row cap lowered to 5, every product of apply_dense, apply_per_row and the
     wide controlled GEMM is split into chunks written into one output array, the last chunk

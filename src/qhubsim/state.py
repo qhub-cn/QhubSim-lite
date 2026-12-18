@@ -240,6 +240,54 @@ def _bottom_layout(n: int, targets: Sequence[int]) -> tuple[int, ...]:
     return tuple(pos)
 
 
+def _paired_layout(n: int, bottom: Sequence[int], top: Sequence[int]) -> tuple[int, ...]:
+    """A layout with one block's qubits at the bottom and the next block's at the top.
+
+    ``bottom[i]`` goes to physical bit i and ``top[i]`` to bit ``n - len(top) + i``; every
+    other qubit lies between them in ascending logical order. One transpose-copy then
+    serves two matrix products: ``x @ u.T`` on the bottom bits and ``u @ x`` on the top ones.
+
+    Args:
+        n: The number of qubits.
+        bottom: Distinct logical qubits.
+        top: Distinct logical qubits, none of them in ``bottom``.
+
+    Returns:
+        ``pos``, with ``pos[q]`` the physical bit of logical qubit q.
+    """
+    pos = [-1] * n
+    for i, q in enumerate(bottom):
+        pos[q] = i
+    for i, q in enumerate(top):
+        pos[q] = n - len(top) + i
+    nxt = len(bottom)
+    for q in range(n):
+        if pos[q] < 0:
+            pos[q] = nxt
+            nxt += 1
+    return tuple(pos)
+
+
+def _reordered(m: np.ndarray, offsets: Sequence[int]) -> np.ndarray:
+    """A matrix with its index bits moved: bit i of ``m`` becomes bit ``offsets[i]``.
+
+    Args:
+        m: A ``(2^k, 2^k)`` matrix.
+        offsets: A permutation of ``range(k)``.
+
+    Returns:
+        The reordered matrix (``m`` itself when ``offsets`` is the identity).
+    """
+    k = len(offsets)
+    if all(o == i for i, o in enumerate(offsets)):
+        return m
+    perm = [0] * k
+    for i, o in enumerate(offsets):
+        perm[k - 1 - o] = k - 1 - i       # axis a of a (2,)*k index holds bit k - 1 - a
+    t = m.reshape((2,) * (2 * k)).transpose(perm + [k + p for p in perm])
+    return np.ascontiguousarray(t).reshape(1 << k, 1 << k)
+
+
 def _transpose_plan(src: Sequence[int], dst: Sequence[int]
                     ) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
     """How to turn a flat 2^n index in layout ``src`` into layout ``dst`` with one transpose.
@@ -491,15 +539,24 @@ class StateBatch:
         x = self.xp.ascontiguousarray(moved).reshape(moved.size // dim, dim)
         moved[...] = _matmul(self.xp, x, self._device_matrix(m.T)).reshape(moved.shape)
 
-    def apply_dense(self, u: np.ndarray, qubits: Sequence[int]) -> None:
+    def apply_dense(self, u: np.ndarray, qubits: Sequence[int],
+                    upcoming: Sequence[int] = ()) -> None:
         """Apply the dense ``u`` on ``qubits`` to every row: one GEMM.
 
         The target axes are moved to the bottom in matrix order (one transpose-copy, skipped
         when they are there already) and stay there: the axis map records it.
 
+        On NumPy the copy is also skipped when the targets are the k bottom bits or the k
+        top bits in any order: the matrix's index bits are reordered instead, and the top
+        bits take the product ``u @ x``. When a copy is made and ``upcoming`` names the
+        qubits of the next dense apply, those go to the top bits in the same copy, so that
+        apply needs none.
+
         Args:
             u: Shape ``(2^k, 2^k)``; index bit i is ``qubits[i]``.
             qubits: k >= 1 distinct logical qubits, any order.
+            upcoming: The qubits of the dense apply that follows, when the caller knows
+                them: a hint, used on NumPy when they share no qubit with ``qubits``.
 
         Raises:
             InternalError: ``qubits`` are not distinct qubits of the batch or are empty, or
@@ -512,14 +569,11 @@ class StateBatch:
             _gk.apply_in_place(self.xp, self._data, self.num_qubits, self._device_matrix(m),
                                [self._pos[q] for q in qs])
             return
+        if self.backend.name == "numpy":
+            self._dense_numpy(m, qs, upcoming)
+            return
         self._to_bottom(qs)
         x = self._data.reshape(self.rows << (self.num_qubits - k), 1 << k)
-        if self.backend.name == "numpy":
-            # into the spare array, which then becomes the state: no allocation per gate
-            out = self._spare()
-            _matmul(self.xp, x, self._device_matrix(m.T), out.reshape(x.shape))
-            self._data, self._scratch = out, self._data
-            return
         self._data = _matmul(self.xp, x, self._device_matrix(m.T)).reshape(
             self.rows, 1 << self.num_qubits)
 
@@ -1733,6 +1787,48 @@ class StateBatch:
             dst[idx] = src[idx]
 
         _threads.run(copy, _threads.prefixes(src.shape, src.size))
+
+    def _dense_numpy(self, m: np.ndarray, qs: Sequence[int], upcoming: Sequence[int]) -> None:
+        """``apply_dense`` on NumPy: at most one transpose-copy, then one GEMM into the spare.
+
+        Args:
+            m: The checked ``(2^k, 2^k)`` complex128 matrix.
+            qs: The checked target qubits.
+            upcoming: ``apply_dense``'s hint.
+        """
+        n, k = self.num_qubits, len(qs)
+        bits = sorted(self._pos[q] for q in qs)
+        at_top = bits[0] == n - k and k < n
+        if bits[-1] != k - 1 and not at_top:
+            top: list[int] = []
+            try:
+                nxt = [operator.index(q) for q in upcoming]
+            except TypeError:
+                nxt = []
+            # a pair only while every later layout change stays one transpose within the
+            # rank limit: 2 (k + k') + 2 axes at most between two such layouts and the rows
+            if (nxt and not set(nxt) & set(qs) and len(set(nxt)) == len(nxt)
+                    and all(0 <= q < n for q in nxt) and k + len(nxt) < n
+                    and 2 * (k + len(nxt)) + 2 <= _MAX_RANK):
+                top = nxt
+            new = _paired_layout(n, qs, top)
+            plan = _transpose_plan(self._pos, new)
+            if top and plan is not None and len(plan[0]) + 1 > _MAX_RANK:
+                new = _bottom_layout(n, qs)
+            self._relayout(new)
+            at_top = False
+        base = n - k if at_top else 0
+        mm = _reordered(m, [self._pos[q] - base for q in qs])
+        out = self._spare()
+        dim, rest = 1 << k, 1 << (n - k)
+        if at_top:
+            np.matmul(self._device_matrix(mm), self._data.reshape(self.rows, dim, rest),
+                      out=out.reshape(self.rows, dim, rest))
+        else:
+            x = self._data.reshape(self.rows * rest, dim)
+            _matmul(np, x, self._device_matrix(mm.T), out.reshape(x.shape))
+        # the spare array now holds the state: no allocation per gate
+        self._data, self._scratch = out, self._data
 
     def _spare(self) -> Any:
         """Take the spare array of the state's shape and dtype (NumPy), allocating one if needed.

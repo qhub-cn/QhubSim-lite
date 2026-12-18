@@ -159,7 +159,8 @@ def _static_steps(items: Iterable[Any], route: str) -> Iterator[Block | Gate | _
                             "circuit")
 
 
-def _apply_block(state: StateBatch, block: Block, slice_width: int) -> None:
+def _apply_block(state: StateBatch, block: Block, slice_width: int,
+                 upcoming: Sequence[int] = ()) -> None:
     """Apply one Block to every row with the kernel its kind takes.
 
     A ``diagonal`` block goes to ``apply_diagonal`` and a ``controlled`` one to
@@ -172,6 +173,8 @@ def _apply_block(state: StateBatch, block: Block, slice_width: int) -> None:
         block: The Block to apply.
         slice_width: The widest dense block applied by slices
             (``qhubsim.engine.DENSE_SLICE_MAX_WIDTH`` of the backend).
+        upcoming: The qubits of the next block that will go through the GEMM, when the
+            caller knows them (``StateBatch.apply_dense``'s hint).
     """
     if block.kind == "diagonal":
         state.apply_diagonal(block.matrix, block.qubits)
@@ -180,7 +183,7 @@ def _apply_block(state: StateBatch, block: Block, slice_width: int) -> None:
     elif len(block.qubits) <= slice_width:
         state.apply_controlled(block.matrix, (), 0, block.qubits)
     else:
-        state.apply_dense(block.matrix, block.qubits)
+        state.apply_dense(block.matrix, block.qubits, upcoming)
 
 
 class _Tally:

@@ -10,7 +10,7 @@ block of up to 5 qubits (4 on AMD GPUs) is one in-place device kernel, and on a 
 NumPy runs on one core are spread over a thread pool ([Design notes,
 "Thresholds"](design.md#thresholds)). `compute_time_s` in seconds, December 2026: version
 0.0.1 and the current code one after the other in one job on one node, each at its own default
-fusion width (0.0.1: 7 on the GPUs, 3 on the CPUs; now 3 and 7), median of 3 runs after a
+fusion width (0.0.1: 7 on the GPUs, 3 on the CPUs; now 3 and 6), median of 3 runs after a
 warm-up, 1000 shots, single precision unless a row says double. The machines are those below
 and the 70 Neoverse-V2 cores of the GH200 node (NumPy 2.4.6, OpenBLAS at 64 threads on the
 EPYC node).
@@ -35,20 +35,21 @@ EPYC node).
 
 | Circuit | Neoverse-V2 0.0.1 | now | EPYC 0.0.1 | now |
 |---|---|---|---|---|
-| `rand12x50` | 0.00345 | 0.00337 | 0.00426 | 0.00625 |
-| `rand16x50` | 0.0470 | 0.0197 | 0.0675 | 0.0706 |
-| `rand20x50` | 0.515 | 0.0849 | 1.29 | 0.198 |
-| `rand20x50`, double | 0.794 | 0.110 | 2.17 | 0.277 |
-| `rand24x50` | 9.53 | 0.912 | 19.3 | 2.93 |
-| `rand24x50`, double | 16.4 | 1.60 | 40.7 | 4.35 |
-| `rand26x50` | 45.7 | 3.55 | 71.0 | 8.24 |
-| `qft20` | 0.0771 | 0.0236 | 0.222 | 0.0551 |
-| `qft24` | 1.58 | 0.214 | 2.77 | 0.803 |
-| `ghz28` (`method="statevector"`) | 7.29 | 0.550 | 8.26 | 0.701 |
-| `ccx20x20` | 0.220 | 0.0439 | 0.669 | 0.105 |
+| `rand12x50` | 0.00328 | 0.00364 | 0.00428 | 0.00712 |
+| `rand16x50` | 0.0497 | 0.0255 | 0.0640 | 0.0687 |
+| `rand20x50` | 0.511 | 0.0706 | 1.28 | 0.235 |
+| `rand20x50`, double | 0.776 | 0.0881 | 2.16 | 0.296 |
+| `rand24x50` | 9.39 | 0.753 | 19.0 | 2.59 |
+| `rand24x50`, double | 16.3 | 1.25 | 40.4 | 3.90 |
+| `rand26x50` | 45.5 | 2.87 | 68.4 | 6.83 |
+| `qft20` | 0.0803 | 0.0205 | 0.205 | 0.0517 |
+| `qft24` | 1.63 | 0.186 | 2.75 | 0.697 |
+| `ghz28` (`method="statevector"`) | 7.27 | 0.518 | 8.21 | 0.690 |
+| `ccx20x20` | 0.284 | 0.0423 | 0.638 | 0.122 |
 
-Three cells are slower than in 0.0.1: `rand24x50` in double precision on the MI250X, and the
-two smallest circuits on the EPYC node (`rand12x50` by 2 ms). On the Neoverse cores the
+Four cells are slower than in 0.0.1: `rand24x50` in double precision on the MI250X, the
+12-qubit `rand12x50` on both CPUs (by 0.4 and 3 ms) and `rand16x50` on the EPYC node (by 7 %).
+On the Neoverse cores the
 current code ran with `OPENBLAS_THREAD_TIMEOUT=8`, which the package sets on Arm
 ([Reference, "CPU threads"](reference.md#cpu-threads)), and 0.0.1 without it. The other routes
 share the kernels; a few cells on the GH200, same protocol: `noise20d20` 9.78 s (20.8 in the

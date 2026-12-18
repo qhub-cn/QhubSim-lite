@@ -97,7 +97,7 @@ any device and does not fuse gates. The keys:
 | `metadata` | How the run executed (next table). |
 
 A circuit on a state-vector route records `statevector` as its `method`, its route as
-`dispatch_path` and the backend's fusion width, 7 on NumPy; on a GPU `engine` and `backend`
+`dispatch_path` and the backend's fusion width, 6 on NumPy; on a GPU `engine` and `backend`
 read `cupy`, `device` names the GPU and `fusion_width` is 3.
 
 ### Metadata
@@ -196,7 +196,7 @@ for its state vector on the state-vector routes, Clifford or not.
 | `device` | `--device D` | `auto` | `auto`, `cpu`, `gpu` ([Backends](methods.md#backends)). |
 | `method` | `--method M` | `auto` | `statevector`: the state-vector routes, noise by trajectories. `density_matrix` (or `dm`): the exact density matrix of a static circuit, 4^N amplitudes; `trajectories` and `sampling_mode` do not apply, `fusion` (given or default) is at most 4. `stabilizer`: the stabilizer tableau, for a circuit whose gates are all Clifford and whose channels are all Pauli (a tableau per shot when it is dynamic); it runs on the CPU, `fusion`, `trajectories` and `sampling_mode` do not apply. `auto`: `stabilizer` where it applies (unless `return_statevector`), else `statevector` ([Methods and routes](methods.md#methods-and-routes)). |
 | `precision` | `--precision P` | `single` | `single` (complex64), `double` (complex128). |
-| `fusion` | `--fusion K` | `None`, auto: 7 on NumPy, 3 on CuPy | `0` or `1`: no fusion, each gate applied as written; 2 to 10: the widest fused block, in qubits. |
+| `fusion` | `--fusion K` | `None`, auto: 6 on NumPy, 3 on CuPy | `0` or `1`: no fusion, each gate applied as written; 2 to 10: the widest fused block, in qubits. |
 | `trajectories` | `--trajectories N` | `0`, auto: 1060 | 0 or more. Trajectories of a static noisy circuit in `average` mode on the state-vector routes; every other circuit and mode ignores it, as do the density matrix and the tableau (which `auto` takes for a Clifford circuit with Pauli noise: it draws the noise per shot) ([Trajectories](methods.md#trajectories-and-sampling-modes)). |
 | `sampling_mode` | `--sampling-mode M` | `average` | `average`, `per_trajectory`. How a static noisy circuit is sampled on the state-vector routes; every other circuit ignores it, as do the density matrix and the tableau. |
 | `return_statevector` | | `False` | `True`, `False` ([The state vector](#the-state-vector)). |
