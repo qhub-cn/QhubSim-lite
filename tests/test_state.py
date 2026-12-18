@@ -14,6 +14,7 @@ import pytest
 
 import qhubsim.channel_apply as channel_mod
 import qhubsim.state as state_mod
+from qhubsim import _threads
 from qhubsim.errors import InternalError, UsageError
 from qhubsim.noise import make_channel
 from qhubsim.state import StateBatch, _bottom_layout, _transpose_plan
@@ -59,9 +60,11 @@ def scrambled(backend, n: int, precision: str, rng: np.random.Generator, rows: i
     ref = np.zeros((rows, 1 << n), dtype=np.complex128)
     ref[:, 0] = 1
 
+    last: list[int] = []
+
     def dense(k: int, order: str) -> None:
-        nonlocal ref
-        qs = pick(rng, n, k, order)
+        nonlocal ref, last
+        qs = last = pick(rng, n, k, order)
         u = random_unitary(1 << k, rng)
         sb.apply_dense(u, qs)
         ref = np.stack([apply_ref(r, u, qs, n) for r in ref])
@@ -76,6 +79,8 @@ def scrambled(backend, n: int, precision: str, rng: np.random.Generator, rows: i
         ref = np.stack([apply_ref(r, us[i], qs, n) for i, r in enumerate(ref)])
     dense(int(rng.integers(min(n, 2), min(n, 3) + 1)), "descending")
     if n >= 2:
+        # the in-place device kernel leaves the layout as it was: permute it as the GEMM does
+        sb._to_bottom(last)
         assert sb.axis_map != identity_axes(n), "the scramble left the identity layout"
     return sb, ref
 
@@ -195,7 +200,8 @@ def test_layout_plans_stay_low_rank_at_any_width():
     assert _transpose_plan(ident, ident) is None
 
 
-def test_two_step_relayout_releases_each_source(backend, precision, monkeypatch):
+def test_two_step_relayout_releases_each_source(backend, precision, monkeypatch,
+                                                array_kernels):
     """With the rank limit lowered to 8, a change between two 3-qubit bottom blocks that
     needs more than 7 axes goes through the logical order in two transposes of at most 7.
     The state still matches the reference, and every step copies from the state array
@@ -212,10 +218,10 @@ def test_two_step_relayout_releases_each_source(backend, precision, monkeypatch)
         steps_taken.append(len(steps))
         return steps
 
-    def spy_transposed(self, a, shape, perm):
+    def spy_transposed(self, a, shape, perm, out=None):
         assert len(shape) + 1 <= limit
         from_state.append(a is self._data)
-        return real_transposed(self, a, shape, perm)
+        return real_transposed(self, a, shape, perm, out)
 
     monkeypatch.setattr(state_mod, "_layout_steps", spy_steps)
     monkeypatch.setattr(StateBatch, "_transposed", spy_transposed)
@@ -233,7 +239,8 @@ def test_two_step_relayout_releases_each_source(backend, precision, monkeypatch)
     assert_states(sb, ref, precision)
 
 
-def test_a_failed_second_relayout_step_keeps_the_map(backend, precision, monkeypatch):
+def test_a_failed_second_relayout_step_keeps_the_map(backend, precision, monkeypatch,
+                                                     array_kernels):
     """With the rank limit at 8, a two-step relayout whose second copy fails (a MemoryError,
     as an allocation failure would raise) leaves the data in the logical order and the axis
     map saying so: the state reads back as it was before the failed apply."""
@@ -254,11 +261,11 @@ def test_a_failed_second_relayout_step_keeps_the_map(backend, precision, monkeyp
     real = StateBatch._transposed
     calls: list[int] = []
 
-    def second_fails(self, a, shape, perm):
+    def second_fails(self, a, shape, perm, out=None):
         calls.append(1)
         if len(calls) == 2:
             raise MemoryError("the second copy")
-        return real(self, a, shape, perm)
+        return real(self, a, shape, perm, out)
 
     monkeypatch.setattr(StateBatch, "_transposed", second_fails)
     with pytest.raises(MemoryError):
@@ -289,7 +296,7 @@ def test_a_split_batch_is_built_like_a_new_one(backend, precision):
         assert getattr(moved, name) == getattr(sb, name), name
 
 
-def test_tall_products_split_into_chunks(backend, precision, monkeypatch):
+def test_tall_products_split_into_chunks(backend, precision, monkeypatch, array_kernels):
     """With the GEMM row cap lowered to 5, every product of apply_dense, apply_per_row and the
     wide controlled GEMM is split into chunks written into one output array, the last chunk
     short (no row count here is a multiple of 5); the states still match the reference."""
@@ -298,10 +305,10 @@ def test_tall_products_split_into_chunks(backend, precision, monkeypatch):
     into: list[bool] = []
     real, real_into = state_mod._matmul, state_mod._matmul_into
 
-    def spy(xp, x, u):
+    def spy(xp, x, u, out=None):
         m = x.shape[-2]
         tall.append(m > state_mod._MAX_GEMM_ROWS and m % state_mod._MAX_GEMM_ROWS != 0)
-        return real(xp, x, u)
+        return real(xp, x, u, out)
 
     def spy_into(xp, x, u, out):          # apply_per_row's products, written over its rows
         m = x.shape[-2]
@@ -553,7 +560,7 @@ def test_collapse_and_reset_take_the_weights_they_are_given(backend, precision):
             getattr(b, method)(q, outcomes, np.ones((2, 2)))
 
 
-def test_split_rows_and_extend(backend, precision):
+def test_split_rows_and_extend(backend, precision, array_kernels):
     """Rows moved out keep their states and layout; the two batches then diverge in layout,
     and extend brings the other one to this one's before appending its rows."""
     rng = np.random.default_rng(690)
@@ -979,7 +986,7 @@ def test_row_subset_kernels_refuse_bad_input(backend):
 
 
 @pytest.mark.parametrize("rows", [1, 3, 9])
-def test_apply_per_row_in_passes(backend, precision, monkeypatch, rows):
+def test_apply_per_row_in_passes(backend, precision, monkeypatch, rows, array_kernels):
     """apply_per_row goes a quarter of the rows at a time (one at a time below 4 rows), each
     pass relayouting its rows and writing its products over them: with targets moved, with
     targets already at the bottom, and through the logical order when the rank limit (8
@@ -1065,7 +1072,7 @@ def _kernel_cases() -> list[tuple[str, object]]:
         ("apply_controlled, 1 qubit by slices", lambda sb: sb.apply_controlled(
             random_unitary(2, rng), (), 0, [moved(sb)])),
         ("apply_controlled, cx", lambda sb: sb.apply_controlled(
-            np.array([[0, 1], [1, 0]]), [0], 1, [moved(sb)])),
+            np.array([[0, 1], [1, 0]]), [(moved(sb) + 1) % sb.num_qubits], 1, [moved(sb)])),
         ("apply_controlled, 3 targets", lambda sb: sb.apply_controlled(
             random_unitary(8, rng), [0], 1, [3, 5, 7])),
         ("apply_dense, 1 qubit", lambda sb: sb.apply_dense(random_unitary(2, rng), [moved(sb)])),
@@ -1122,6 +1129,10 @@ def test_kernels_hold_at_most_two_states(backend, monkeypatch, traced, name):
         out = call(sb)
         del out
     slack = state_bytes // 16 + (256 << 10)
+    if backend.name == "numpy":
+        # a pass cut into pieces for the thread pool: measured, about 100 KB more per piece
+        # running at a time, whatever the state's size
+        slack += (128 << 10) * _threads.piece_count(state_bytes // 16)
     share = PASS_SHARE if name.startswith(PASS_WISE) else LIVE_FACTOR - 1
     assert m["extra"] <= share * state_bytes + slack, \
         f"{name}: {m['extra'] / state_bytes:.3f} states beside the state (at most {share})"

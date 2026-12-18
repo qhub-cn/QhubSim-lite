@@ -315,7 +315,7 @@ def test_narrow_dense_routing_matches_reference(backend: Backend, precision: str
 
 def test_routing_tables_cover_both_backends() -> None:
     assert set(DEFAULT_FUSION_WIDTH) == set(DENSE_SLICE_MAX_WIDTH) == {"numpy", "cupy"}
-    assert dict(DEFAULT_FUSION_WIDTH) == {"numpy": 3, "cupy": 7}   # README: 3 on NumPy, 7 on CuPy
+    assert dict(DEFAULT_FUSION_WIDTH) == {"numpy": 6, "cupy": 3}   # README: 6 on NumPy, 3 on CuPy
     assert all(2 <= w <= 10 for w in DEFAULT_FUSION_WIDTH.values())
     assert all(w in (0, 1, 2) for w in DENSE_SLICE_MAX_WIDTH.values())
 

@@ -109,10 +109,10 @@ def test_require_gpu_fails_instead_of_skipping(pytester: pytest.Pytester,
             assert backend.name in ("numpy", "cupy")
     """)
     monkeypatch.setenv("QHUBSIM_REQUIRE_GPU", "0")
-    pytester.runpytest_subprocess().assert_outcomes(passed=1, skipped=1)
+    pytester.runpytest_subprocess().assert_outcomes(passed=2, skipped=2)
     monkeypatch.setenv("QHUBSIM_REQUIRE_GPU", "1")
     result = pytester.runpytest_subprocess()
-    result.assert_outcomes(passed=1, errors=1)
+    result.assert_outcomes(passed=2, errors=2)
     result.stdout.fnmatch_lines(["*QHUBSIM_REQUIRE_GPU=1 but the cupy backend is unusable*"])
 
 

@@ -31,7 +31,7 @@ import qhubsim.density as density
 import qhubsim.engine as engine_mod
 import qhubsim.noise as noise_mod
 import qhubsim.state as state_mod
-from qhubsim import RunOptions, simulate
+from qhubsim import RunOptions, _threads, simulate
 from qhubsim.backend import Backend
 from qhubsim.engine import (
     DEFAULT_FUSION_WIDTH,
@@ -210,7 +210,8 @@ def test_depolarizing_by_width_is_exact(backend: Backend, precision: str,
     check_exact(circuit, backend, precision, want=want)
 
 
-def test_depolarizing_on_ten_qubits(backend: Backend, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_depolarizing_on_ten_qubits(backend: Backend, monkeypatch: pytest.MonkeyPatch,
+        array_kernels: None) -> None:
     """bits = 10 on every qubit after a dense block (a permuted layout): E(ρ) = (1 - p) ρ +
     p I / 2^10, against ρ = |ψ⟩⟨ψ| of the noiseless gates (reference.apply_ref)."""
     monkeypatch.setattr(noise_mod, "_pauli_strings", _no_strings)
@@ -282,7 +283,8 @@ def test_trace_stays_one_after_a_long_noisy_circuit(backend: Backend, precision:
         np.testing.assert_allclose(rho, noisy_density_matrix(circuit), rtol=0, atol=1e-10)
 
 
-def test_a_wide_dense_block_leaves_a_permuted_layout(backend: Backend, precision: str) -> None:
+def test_a_wide_dense_block_leaves_a_permuted_layout(backend: Backend, precision: str,
+        array_kernels: None) -> None:
     """A fused 4-qubit dense block (fusion width 4) moves its ket and bra qubits to the
     bottom of the batch; the channels after it and the diagonal read that layout."""
     n = 5
@@ -313,7 +315,8 @@ def _random_rows(backend: Backend, num_qubits: int, rows: int, precision: str,
 
 @pytest.mark.parametrize("k", [1, 2, 3])
 def test_pair_trace_mix_is_the_depolarizing_superoperator(backend: Backend, precision: str,
-                                                          k: int) -> None:
+                                                          k: int,
+        array_kernels: None) -> None:
     """``apply_pair_trace_mix(Q, Q + n, 1 - p, p / 2^k)`` on a scrambled batch equals the
     depolarizing superoperator built from the 4^k Pauli strings, applied as a dense block and
     by the reference."""
@@ -364,10 +367,14 @@ def test_pair_trace_mix_works_in_place(backend: Backend, traced: None, k: int) -
     state = (1 << (2 * n)) * 8
     with peak_bytes(backend) as m:
         sb.apply_pair_trace_mix(qs, [q + n for q in qs], 0.5, 0.5 / 2 ** k)
-    assert m["extra"] <= state // 4 ** k + (256 << 10), m["extra"]
+    # NumPy: the pass is cut into pieces for the thread pool; measured, about 100 KB more per
+    # piece running at a time, whatever the state's size
+    pieces = _threads.piece_count(1 << (2 * n)) if backend.name == "numpy" else 0
+    assert m["extra"] <= state // 4 ** k + (256 << 10) + (128 << 10) * pieces, m["extra"]
 
 
-def test_diagonal_probabilities_read_a_permuted_layout(backend: Backend, precision: str) -> None:
+def test_diagonal_probabilities_read_a_permuted_layout(backend: Backend, precision: str,
+        array_kernels: None) -> None:
     """The real part of each row's diagonal, clipped at 0, in logical order, from a layout
     that dense applies have permuted (several runs of paired bits)."""
     n, rows = 4, 3
@@ -399,7 +406,8 @@ def test_diagonal_probabilities_fall_back_to_the_logical_layout(
     np.testing.assert_allclose(got, np.maximum(diag, 0), rtol=0, atol=1e-12)
 
 
-def test_diagonal_probabilities_read_a_view(backend: Backend, traced: None) -> None:
+def test_diagonal_probabilities_read_a_view(backend: Backend, traced: None,
+        array_kernels: None) -> None:
     """No copy of the 4^n amplitudes: what the call holds is a few arrays of 2^n."""
     n = 9
     sb = StateBatch(backend, 2 * n, rows=1, precision="single")

@@ -30,7 +30,7 @@ import pytest
 import qhubsim.channel_apply as channel_mod
 import qhubsim.engine as engine_mod
 import qhubsim.noise as noise_mod
-from qhubsim import simulate
+from qhubsim import _threads, simulate
 from qhubsim.backend import Backend
 from qhubsim.channel_apply import apply_channel, apply_channel_with
 from qhubsim.engine import AUTO_TRAJECTORIES, _averaged_samples_per_trajectory, _rescale_counts
@@ -608,7 +608,9 @@ def test_a_channel_touches_only_the_rows_that_drew_an_operator(
     np.testing.assert_array_equal(after[rest], before[rest])
     np.testing.assert_allclose(np.linalg.norm(after, axis=1), 1.0, atol=1e-12)
     row_bytes = (1 << 11) * 16
-    budget = 8 * row_bytes + (256 << 10)                   # + NumPy's fixed ufunc buffers
+    # + NumPy's fixed ufunc buffers, one set per piece the thread pool works on at a time
+    budget = 8 * row_bytes + (256 << 10) * (
+        _threads.piece_count(TOUCH_ROWS << 11) if backend.name == "numpy" else 1)
     if channel.kind == "kraus":
         budget += TOUCH_ROWS * row_bytes // 4              # norms_after's |ψ|² of a half
     assert m["extra"] <= budget, f"{m['extra']} bytes, more than {budget}"

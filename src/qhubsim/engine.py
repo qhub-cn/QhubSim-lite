@@ -84,11 +84,14 @@ from .validate import validate
 
 _log = logging.getLogger(__name__)
 
-DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 3, "cupy": 7})
+DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 6, "cupy": 3})
 """Default fusion width in qubits for each backend.
 
-``fusion=None`` selects 3 on NumPy and 7 on CuPy. Density-matrix runs cap this
-width at ``DM_FUSION_CAP``; stabilizer routes do not fuse gates.
+``fusion=None`` selects 6 on NumPy and 3 on CuPy. On NumPy a block costs two passes over
+the state (a transpose-copy and a matrix product) whatever its width, so fewer, wider blocks
+are faster; on CuPy a block of up to 5 qubits is one in-place pass whose time grows with its
+width. Density-matrix runs cap this width at ``DM_FUSION_CAP``; stabilizer routes do not fuse
+gates.
 """
 
 DENSE_SLICE_MAX_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 1, "cupy": 1})

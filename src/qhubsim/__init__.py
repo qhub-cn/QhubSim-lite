@@ -12,6 +12,15 @@ to ``qhubsim.engine.run``.
 
 __version__ = "0.0.1"   # a literal: pyproject.toml reads it without importing the package
 
+import os as _os
+
+# OpenBLAS keeps its threads spinning for a while after a matrix product; they then compete
+# with the thread pool that copies the state for the next gate (qhubsim._threads). A short
+# spin (2^8 cycles) hands the cores over at once. Read by OpenBLAS when NumPy is first
+# imported, so it takes effect when qhubsim is imported before NumPy; a value already set
+# is kept.
+_os.environ.setdefault("OPENBLAS_THREAD_TIMEOUT", "8")
+
 from qhubsim.api import simulate
 from qhubsim.engine import RunOptions
 from qhubsim.result import Result
