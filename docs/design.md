@@ -1,13 +1,11 @@
-# Design notes
+# Design
 
-How QhubSim-lite works inside, and why. Read it before changing the engine. To use the
-package, start at the [home page](index.md).
+How QhubSim-lite works inside, and why. Read it before changing the engine.
 
 ## Goals
 
 QhubSim-lite is a pure-Python quantum circuit simulator for one machine and one device. It
-reads the OpenQASM 3 dialect of [qasm3.md](qasm3.md) and returns Qiskit-compatible counts
-with a `metadata` block ([reference.md](reference.md#metadata)).
+reads a subset of OpenQASM 3 and returns Qiskit-compatible counts with a `metadata` block.
 
 - **No build step.** NumPy is the only required dependency. CuPy is optional and gives the
   GPU backend, on CUDA and on ROCm.
@@ -41,35 +39,25 @@ array-code equivalent.
 Host-side code uses NumPy in `complex128`. Only `state.py`, `sampling.py` and the density
 matrix's probabilities are `xp`-generic, and `backend.py` alone imports CuPy.
 
-### Routes
-
-| Route (`metadata.dispatch_path`) | Circuit | Rows of the state |
-|---|---|---|
-| `state_vector` | static, noiseless | 1 |
-| `batched_trajectory` | static, noisy | one per trajectory |
-| `shot_branching` | dynamic, noiseless | one per distinct outcome history |
-| `batched_trajectory_dynamic` | dynamic, noisy | one per shot |
-| `density_matrix` | static, noisy, on request | 1, of 2N qubits |
-| `stabilizer`, `stabilizer_dynamic` | Clifford gates with Pauli noise | a tableau, on the host |
-
-With `method="auto"` an all-Clifford circuit whose channels are all Pauli takes the tableau,
-and every other circuit takes one of the four state-vector routes. The density matrix runs
-only when asked for. [methods.md](methods.md) describes each route from the user's side.
+The route taken is recorded as `metadata.dispatch_path`. With `method="auto"` an all-Clifford
+circuit whose channels are all Pauli takes the tableau (`stabilizer`, `stabilizer_dynamic`),
+and every other circuit one of the four state-vector routes of the next section. The density
+matrix (`density_matrix`) runs only when asked for.
 
 ## The state: a batch of rows
 
 The state is one array of shape `(R, 2^N)`. Each row is a full state vector with a shot
 multiplicity, its own classical bits and its own randomness. Every state-vector route is
-this one model with a different R, so noisy and dynamic circuits advance all rows in
+this one model with a different R (1 on `state_vector`, a static noiseless circuit), so noisy and dynamic circuits advance all rows in
 lockstep through the same kernels.
 
-- **Noisy static circuits.** At a channel each row draws its own operator. The default
+- **Noisy static circuits** (`batched_trajectory`). At a channel each row draws its own operator. The default
   `average` mode runs 1060 trajectories and samples each several times; `per_trajectory`
   takes one sample per row.
-- **Dynamic noiseless circuits.** One row starts with all the shots. A mid-circuit
+- **Dynamic noiseless circuits** (`shot_branching`). One row starts with all the shots. A mid-circuit
   measurement splits a row's shots binomially into up to two collapsed rows, so the work
   follows the number of distinct outcome histories and is independent of `shots`.
-- **Dynamic noisy circuits.** One row per shot.
+- **Dynamic noisy circuits** (`batched_trajectory_dynamic`). One row per shot.
 
 The dynamic routes (`dynamic.py`) lower the fused circuit to a flat program with forward
 jumps. Rows are grouped by program position. An `if` whose condition differs between rows
@@ -103,7 +91,7 @@ Two fast paths sit beside the array code, each added because it measured faster:
   remains complete: the tests compare the two, and it runs when the kernel fails its check.
 - **On a CPU**, NumPy runs a copy or an element-wise pass on one core. `_threads.py` cuts
   those passes into pieces for a thread pool, one thread per CPU of the process
-  ([reference.md](reference.md#cpu-threads)). The matrix products stay on the BLAS's own
+  unless `QHUBSIM_NUM_THREADS` says otherwise. The matrix products stay on the BLAS's own
   threads.
 
 **Noise channels** (`channel_apply.py`) touch only the rows that drew something other than
@@ -185,13 +173,10 @@ with the x and z bits packed in 64-bit words. It always runs on the host with Nu
 - A dynamic circuit advances one tableau per shot in lockstep over the flat program of the
   state-vector dynamic routes.
 
-[methods.md](methods.md#the-stabilizer-tableau) gives what the tableau accepts.
-
 ## Thresholds
 
 These constants come from measurement on three machines: an NVIDIA GH200 with its 70
 Neoverse-V2 cores, one GCD of an AMD MI250X, and a node with 2 × AMD EPYC 7763 (128 cores).
-[performance.md](performance.md) sets the simulator beside Qiskit Aer on the first two.
 
 | Constant | Where | Value | What it sets |
 |---|---|---|---|
@@ -215,8 +200,7 @@ of 28 qubits on the GPUs and 24 qubits on the CPUs:
 
 On a GPU a narrow block is one in-place pass whose time grows with its width, so narrow
 blocks win. On a CPU a block costs a matrix product and at most one copy whatever its
-width, so wide blocks win. The `fusion` option overrides the default
-([reference.md](reference.md#options)).
+width, so wide blocks win. The `fusion` option overrides the default.
 
 On the MI250X the 5-qubit kernel is slower than the copy and matrix product, so ROCm stops
 at 4. A generic one-qubit block is faster by slices on every machine and a generic two-qubit
@@ -225,19 +209,3 @@ at every share of affected rows, so its threshold is set where no share reaches 
 number of pieces for the thread pool grows about as the square root of the array's size,
 which `piece_count` follows. On Arm, OpenBLAS's spinning threads kept the pool off the
 cores; on x86 the short timeout measured slower and is not set.
-
-## Testing
-
-The suite runs under pytest on every available backend, and again with each fast path
-forced on or off. [testing.md](testing.md) gives the commands. The layers:
-
-- **Unit.** Parse errors, gate matrices against closed forms, each kernel against a
-  brute-force `kron` reference.
-- **Property.** Random circuits of up to 12 qubits, fused against unfused against brute
-  force. NumPy against CuPy state vectors, directly.
-- **Statistics.** 5σ and χ² bounds on the counts, and bias checks of the sampler and the
-  channel draws.
-- **Cross-validation.** Counts recorded from an independent reference simulator
-  (`tests/golden`), and Qiskit's state vectors for the noiseless convention circuits.
-- **Hardware.** The whole suite on the EPYC node (NumPy), the MI250X (amd-cupy) and the
-  GH200 (cupy-cuda13x), and at the oldest supported versions.

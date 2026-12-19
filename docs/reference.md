@@ -1,7 +1,43 @@
-# QhubSim-lite reference
+# Options, results and errors
 
-What a run returns, every option, what makes a run reproducible, and the errors. The examples
-run as tests ([testing.md](testing.md)); `bell.qasm` is the README's circuit.
+What a run takes and what it returns: every option, the result, what makes a run
+reproducible, and the errors.
+
+## Options
+
+| Python (`simulate`) | Command line | Default | Accepted values |
+|---|---|---|---|
+| `source` (first argument) | `--input FILE` (required) | | Python: OpenQASM 3 text, an `os.PathLike`, or a one-line `str` that ends in `.qasm` or names an existing file. Command line: a file. |
+| | `--output FILE` (required) | | The result JSON, or the error record of a failed run. |
+| `shots` | `--shots N` | `1024` | 1 to 10 000 000. |
+| `seed` | `--seed N` | `0` | 0 to 2^64 − 1. |
+| `device` | `--device D` | `auto` | `auto` (the GPU when CuPy can use one, else the CPU), `cpu`, `gpu`. |
+| `method` | `--method M` | `auto` | `statevector`; `density_matrix` (or `dm`): static circuits, 4^N amplitudes; `stabilizer`: Clifford gates and Pauli channels only, on the CPU; `auto`: `stabilizer` where it applies, else `statevector`. |
+| `precision` | `--precision P` | `single` | `single` (complex64), `double` (complex128). |
+| `fusion` | `--fusion K` | auto (`None`): 6 on NumPy, 3 on CuPy | `0` or `1`: no fusion; 2 to 10: the widest fused block, in qubits. `density_matrix` fuses to at most 4; the stabilizer routes do not fuse. |
+| `trajectories` | `--trajectories N` | `0`: auto, 1060 | 0 or more. Used by `batched_trajectory` in `average` mode only. |
+| `sampling_mode` | `--sampling-mode M` | `average` | `average`, `per_trajectory`. Used by `batched_trajectory` only. |
+| `return_statevector` | | `False` | `True`, `False` ([The state vector](#the-state-vector)). |
+
+In Python every option after `source` is keyword-only, and the string options ignore case and
+surrounding spaces. An integer option refuses a `bool`, a `float` or a `str`, and any option
+refuses a value outside its range: `E_USAGE_BAD_VALUE`.
+
+On the command line a flag is written `--name value` or `--name=value`, in full, and integers
+are decimal. `--help` prints the flags with their defaults.
+
+To run one circuit many times, parse it once with `qhubsim.qasm3.parse` and call
+`qhubsim.engine.run(circuit, RunOptions(...), backend)` with a backend from
+`qhubsim.backend.get_backend`. `RunOptions` has the fields of the table from `shots` on, except
+`device`. `run` leaves `parse_time_s` at 0.
+
+### CPU threads
+
+| Variable | Effect |
+|---|---|
+| `QHUBSIM_NUM_THREADS` | Threads for the passes over the state on the CPU, 1 (no pool) to 512. Unset: one per CPU the process may use. |
+| `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` | Read by the BLAS library, which runs the matrix products. |
+| `OPENBLAS_THREAD_TIMEOUT` | Set to `8` by `import qhubsim` on Arm, unless already set, so that idle OpenBLAS threads release their cores to the pool. It takes effect when `qhubsim` is imported before NumPy, as the command line does; a program that imports NumPy first can export it itself. |
 
 ## The result
 
@@ -26,7 +62,7 @@ measure q[1] -> a[0];   // clbit 0 reads 0
 ### The result file
 
 `simulate` returns a `qhubsim.Result` with the attributes `counts`, `metadata`, `seed`, `shots`,
-`engine`, `input_file` and `statevector` ([api/simulate.md](api/simulate.md)). Its `to_dict()`
+`engine`, `input_file` and `statevector`. Its `to_dict()`
 and `to_json()` give the content of the file that `--output` names; the state vector is not in
 it.
 
@@ -105,7 +141,6 @@ The timings, in seconds, differ from run to run and are shown as `…`.
 
 A circuit is *dynamic* when it has an `if`, a `reset`, or uses a qubit after measuring it;
 otherwise it is *static*. A *row* is one state vector of the batch the engine works on.
-[methods.md](methods.md) describes each route.
 
 | `dispatch_path` | Circuit | Rows held |
 |---|---|---|
@@ -138,42 +173,6 @@ assert result.statevector.dtype == np.complex64 and result.counts == {}
 A noisy or dynamic circuit has no single final state, so the request raises
 `E_ENGINE_FEATURE_UNSUPPORTED` there, as it does with `method="density_matrix"` and
 `method="stabilizer"`. With `method="auto"` the circuit stays on the state-vector routes.
-
-## Options
-
-| Python (`simulate`) | Command line | Default | Accepted values |
-|---|---|---|---|
-| `source` (first argument) | `--input FILE` (required) | | Python: OpenQASM 3 text, an `os.PathLike`, or a one-line `str` that ends in `.qasm` or names an existing file. Command line: a file. |
-| | `--output FILE` (required) | | The result JSON, or the error record of a failed run. |
-| `shots` | `--shots N` | `1024` | 1 to 10 000 000. |
-| `seed` | `--seed N` | `0` | 0 to 2^64 − 1. |
-| `device` | `--device D` | `auto` | `auto` (the GPU when CuPy can use one, else the CPU), `cpu`, `gpu`. |
-| `method` | `--method M` | `auto` | `statevector`; `density_matrix` (or `dm`): static circuits, 4^N amplitudes; `stabilizer`: Clifford gates and Pauli channels only, on the CPU ([the tableau](methods.md#the-stabilizer-tableau)); `auto`: `stabilizer` where it applies, else `statevector`. |
-| `precision` | `--precision P` | `single` | `single` (complex64), `double` (complex128). |
-| `fusion` | `--fusion K` | auto (`None`): 6 on NumPy, 3 on CuPy | `0` or `1`: no fusion; 2 to 10: the widest fused block, in qubits. `density_matrix` fuses to at most 4; the stabilizer routes do not fuse. |
-| `trajectories` | `--trajectories N` | `0`: auto, 1060 | 0 or more. Used by `batched_trajectory` in `average` mode only. |
-| `sampling_mode` | `--sampling-mode M` | `average` | `average`, `per_trajectory`. Used by `batched_trajectory` only. |
-| `return_statevector` | | `False` | `True`, `False` ([The state vector](#the-state-vector)). |
-
-In Python every option after `source` is keyword-only, and the string options ignore case and
-surrounding spaces. An integer option refuses a `bool`, a `float` or a `str`, and any option
-refuses a value outside its range: `E_USAGE_BAD_VALUE`.
-
-On the command line a flag is written `--name value` or `--name=value`, in full, and integers
-are decimal. `--help` prints the flags with their defaults.
-
-To run one circuit many times, parse it once with `qhubsim.qasm3.parse` and call
-`qhubsim.engine.run(circuit, RunOptions(...), backend)` with a backend from
-`qhubsim.backend.get_backend`. `RunOptions` has the fields of the table from `shots` on, except
-`device`. `run` leaves `parse_time_s` at 0.
-
-### CPU threads
-
-| Variable | Effect |
-|---|---|
-| `QHUBSIM_NUM_THREADS` | Threads for the passes over the state on the CPU, 1 (no pool) to 512. Unset: one per CPU the process may use. |
-| `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` | Read by the BLAS library, which runs the matrix products. |
-| `OPENBLAS_THREAD_TIMEOUT` | Set to `8` by `import qhubsim` on Arm, unless already set, so that idle OpenBLAS threads release their cores to the pool. It takes effect when `qhubsim` is imported before NumPy, as the command line does; a program that imports NumPy first can export it itself. |
 
 ## Reproducibility
 
@@ -211,7 +210,7 @@ five reserved codes that are never raised.
 | `E_CIRCUIT_FILE` | The circuit file cannot be opened or read. |
 | `E_CIRCUIT_VERSION` | The file is not OpenQASM 3. |
 | `E_CIRCUIT_SYNTAX` | A syntax error. |
-| `E_CIRCUIT_UNSUPPORTED` | An OpenQASM 3 feature outside the accepted dialect ([qasm3.md](qasm3.md)). |
+| `E_CIRCUIT_UNSUPPORTED` | An OpenQASM 3 feature outside the accepted dialect. |
 | `E_CIRCUIT_UNKNOWN_IDENTIFIER` | An undeclared register, gate, function or name. |
 | `E_CIRCUIT_REDECLARED` | A register or gate is declared twice. |
 | `E_CIRCUIT_INDEX_RANGE` | A qubit or bit index is outside its register. |
@@ -225,7 +224,7 @@ five reserved codes that are never raised.
 | `E_CIRCUIT_NOISE` | A `@noise` annotation is invalid. |
 | `E_CIRCUIT_EMPTY` | The circuit has no qubits, no bits or no measurement. |
 | **resource** | **`ResourceError`, exit 8** |
-| `E_RESOURCE_MEMORY_INFEASIBLE` | The state does not fit the memory available ([methods.md](methods.md)). |
+| `E_RESOURCE_MEMORY_INFEASIBLE` | The state does not fit the memory available. |
 | `E_RESOURCE_ALLOC_FAILED` | A memory allocation failed. |
 | `E_RESOURCE_LIMIT` | A size limit of the implementation was exceeded. |
 | `E_RESOURCE_IO_FAILED` | Writing a file failed after it was opened. |

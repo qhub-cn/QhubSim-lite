@@ -87,11 +87,11 @@ The state-vector simulator beside Qiskit Aer 0.17.2: random circuits of depth 50
 single precision on the left and double precision on the right. The vertical axis is the
 compute time on a logarithmic scale; lower is faster.
 
-<p>
-<img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer + cuStateVec, single and double precision" width="100%"><br>
-<img src="docs/_static/speed-gh200-cpu.svg" alt="NVIDIA GH200 CPU: compute time of QhubSim-lite and Qiskit Aer, single and double precision" width="100%"><br>
-<img src="docs/_static/speed-mi250x.svg" alt="AMD MI250X: compute time of QhubSim-lite and Qiskit Aer, single and double precision" width="100%">
-</p>
+![NVIDIA GH200, GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single and double precision](docs/_static/speed-gh200-gpu.svg)
+
+![NVIDIA GH200, CPU: compute time of QhubSim-lite and Qiskit Aer, single and double precision](docs/_static/speed-gh200-cpu.svg)
+
+![AMD MI250X: compute time of QhubSim-lite and Qiskit Aer, single and double precision](docs/_static/speed-mi250x.svg)
 
 - **GH200 GPU**: from 23 qubits on, 1.5 to 1.7 times as fast as Aer in both precisions; up to
   20 qubits Aer is level or faster.
@@ -104,21 +104,18 @@ compute time on a logarithmic scale; lower is faster.
 
 ## Documentation
 
-The documentation is in English:
+Each page covers one subject and is reached from here:
 
 | Page | Contents |
 |---|---|
-| [Install](docs/install.md) | installing and checking CPU, NVIDIA GPU and AMD GPU backends |
-| [The OpenQASM 3 dialect](docs/qasm3.md) | gates, modifiers, noise, dynamic circuits and unsupported syntax |
-| [Options, results and errors](docs/reference.md) | all options, result format, reproducibility, error codes |
-| [Simulation methods](docs/methods.md) | simulation methods, precision and memory |
-| [Use from an AI assistant (MCP)](docs/mcp.md) | using MCP to let an AI assistant write and run circuits, then read the results |
+| [Install](docs/install.md) | installing on a CPU, an NVIDIA GPU or an AMD GPU, and checking it |
+| [OpenQASM 3](docs/qasm3.md) | how to write a circuit: gates, modifiers, noise, dynamic circuits, what is refused |
+| [Options, results and errors](docs/reference.md) | what a run takes and returns: every option, the result, reproducibility, error codes |
+| [Simulation methods](docs/methods.md) | how a circuit is computed: the three methods, their limits, precision and memory |
+| [Use from an AI assistant](docs/mcp.md) | the MCP server: an assistant writes and runs circuits and reads the results |
 | [Performance](docs/performance.md) | speed beside Qiskit Aer |
-| [Design notes](docs/design.md) | design choices and tradeoffs |
-| [Contributing](docs/contributing.md), [Testing](docs/testing.md) | checks before a commit, docstring style, the test suite |
-
-From the repository directory, run `pip install -e ".[docs]"`, then `sphinx-build -W -b html docs docs/_build/html` and open `docs/_build/html/index.html` to browse
-these pages and the API reference locally.
+| [Design](docs/design.md) | how it works inside and why; read before changing the engine |
+| [Contributing](docs/contributing.md) | set-up, the checks before a commit, tests, docstring style |
 
 ## Licence
 
