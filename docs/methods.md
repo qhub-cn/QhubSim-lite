@@ -1,22 +1,22 @@
-# Methods, routes and backends
+# Simulation methods
 
-QhubSim-lite has three simulation methods: the state vector, the density matrix and the
-stabilizer tableau. This page says how one is chosen, what each costs in memory and where its
-limits are. The dialect is in [qasm3.md](qasm3.md), every option in
-[reference.md](reference.md#options).
+How a circuit is computed. QhubSim-lite has three methods: the state vector, the density
+matrix and the stabilizer tableau. This page says how one is chosen, what each costs in
+memory and where its limits are.
 
-## Methods and routes
+## Choosing a method
 
 `method` (`simulate(..., method=...)`, `--method`) chooses how a circuit is simulated. The
 result records the method as `metadata.method` and the route that ran as
-`metadata.dispatch_path` ([metadata](reference.md#metadata)).
+`metadata.dispatch_path`. A circuit is *dynamic* when it has an `if`, a `reset`, or a qubit
+used again after its measurement, and *static* otherwise.
 
-| `method` | Routes | Holds | Circuits |
+| `method` | Runs | Holds | Circuits |
 |---|---|---|---|
-| `auto` (default) | The tableau when every gate is Clifford and every channel Pauli; the state-vector routes otherwise, and whenever `return_statevector=True`. | as the route taken | any |
-| `statevector` | `state_vector`; `batched_trajectory` with noise; `shot_branching` when dynamic; `batched_trajectory_dynamic` when dynamic and noisy. | 2^N amplitudes per row | any |
-| `density_matrix` (or `dm`) | `density_matrix`: ρ evolved exactly, no trajectories. | 4^N amplitudes | static only |
-| `stabilizer` | `stabilizer`; `stabilizer_dynamic` when dynamic. | 2N Pauli strings | Clifford gates, Pauli channels |
+| `auto` (default) | the tableau when every gate is Clifford and every channel Pauli; the state vector otherwise, and whenever `return_statevector=True` | as the method taken | any |
+| `statevector` | the state vector, with noise sampled as trajectories | 2^N amplitudes per row | any |
+| `density_matrix` (or `dm`) | ρ evolved exactly, no trajectories | 4^N amplitudes | static only |
+| `stabilizer` | the tableau | 2N Pauli strings | Clifford gates, Pauli channels |
 
 `auto` never picks the density matrix: ask for it. `method="statevector"` keeps a Clifford
 circuit off the tableau. `method="stabilizer"` fails with `E_ENGINE_FEATURE_UNSUPPORTED` on a
@@ -47,7 +47,8 @@ $ python -m qhubsim --input bell.qasm --output bell-dm.json --shots 100 --method
 Noise on the state vector is simulated by *trajectories*: each runs the circuit on a pure
 state and applies one randomly drawn operator at every channel. Averaged over many
 trajectories, the outcome frequencies converge to those of the noisy circuit. Trajectories
-run together as the rows of one batch. A static noisy circuit is sampled in one of two modes:
+run together as the rows of one batch. A static noisy circuit (route `batched_trajectory`) is
+sampled in one of two modes:
 
 - **`average`** (default). `trajectories` trajectories run, 1060 when it is 0, and their summed
   samples are rescaled to exactly `shots`. 1060 trajectories keep each outcome frequency
@@ -60,9 +61,7 @@ Both options belong to the static state-vector route. A dynamic noisy circuit al
 trajectory per shot, the tableau draws its noise per shot, and the density matrix has no
 trajectories.
 
-## Dynamic circuits: how they run
-
-A dynamic circuit has an `if`, a `reset`, or a qubit used again after its measurement.
+## Dynamic circuits
 
 | Circuit | Route | Cost grows with |
 |---|---|---|
@@ -133,7 +132,7 @@ assert result.metadata["dispatch_path"] == "stabilizer"
 | `device` | Backend |
 |---|---|
 | `auto` (default) | CuPy when it imports, sees a GPU and runs a test kernel on it; NumPy otherwise. |
-| `cpu` | NumPy ([CPU threads](reference.md#cpu-threads)). |
+| `cpu` | NumPy. |
 | `gpu` | CuPy; `E_ENGINE_NOT_BUILT` (exit 5) when CuPy cannot run. |
 
 CuPy uses GPU 0 unless you select another with `CUDA_VISIBLE_DEVICES` (NVIDIA) or
@@ -173,12 +172,3 @@ The routes that hold several rows keep as many as fit, at most 4096, and are ref
 when one row does not fit. A run that does not fit fails before anything is allocated, with
 `E_RESOURCE_MEMORY_INFEASIBLE` (exit 8), the sizes and a remedy. An allocation that fails
 anyway is `E_RESOURCE_ALLOC_FAILED` (exit 8).
-
-## How it works
-
-The state is one array of shape (rows, 2^N): one row for a static noiseless circuit, one per
-trajectory, outcome history or shot otherwise. The same code runs on NumPy and CuPy. Before
-the run, neighbouring gates are fused into blocks of at most `fusion_width` qubits (6 on
-NumPy, 3 on CuPy by default), and each block is applied by a kernel chosen from its matrix:
-diagonal, controlled or dense. The [design notes](design.md) describe the kernels, the
-sampler and the measurements behind each [threshold](design.md#thresholds).

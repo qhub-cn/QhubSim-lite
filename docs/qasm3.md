@@ -1,8 +1,7 @@
-# OpenQASM 3 in QhubSim-lite
+# OpenQASM 3
 
-QhubSim-lite reads a subset of OpenQASM 3 with two additions: built-in gates beyond those of
-`stdgates.inc`, and `@noise` annotations. The examples on this page run as tests
-([testing.md](testing.md)).
+How to write a circuit. QhubSim-lite reads a subset of OpenQASM 3 with two additions:
+built-in gates beyond those of `stdgates.inc`, and `@noise` annotations.
 
 ## Statements
 
@@ -108,7 +107,7 @@ Five built-in gates are missing from `stdgates.inc` and may be defined with `gat
 holds from its statement on; before it, and inside its own body, the name is the built-in.
 A definition without parameters whose matrix is the built-in's times a global phase is the
 built-in, with that phase added to the global phase, so a Clifford circuit stays on the
-[stabilizer route](methods.md#the-stabilizer-tableau). Any other definition, and every
+stabilizer tableau. Any other definition, and every
 definition of `u`, is a custom gate. Any other built-in name, and `U`, cannot be defined
 (`E_CIRCUIT_REDECLARED`).
 
@@ -124,8 +123,8 @@ definition of `u`, is a custom gate. Any other built-in name, and `U`, cannot be
   size pairs them element by element, and a single qubit among registers is repeated. One
   register given to a k-qubit gate is cut into k consecutive parts and zipped: `cx q;` on
   `qubit[4] q` is `cx q[0], q[2]; cx q[1], q[3];`.
-- At most 4096 qubits and 4096 clbits in all (`E_CIRCUIT_REGISTER_SIZE`); memory sets the
-  practical limit far lower ([methods.md](methods.md)).
+- At most 4096 qubits and 4096 clbits in all (`E_CIRCUIT_REGISTER_SIZE`); on the state
+  vector, memory sets the limit far lower.
 
 ## Expressions
 
@@ -191,8 +190,7 @@ apply in the order written. Arguments are constant expressions, given by name
 
 Probabilities other than the depolarizing one lie in [0, 1]. A Kraus operator is a list of
 `[re, im]` pairs, flat in row-major order or as nested rows. An argument that is missing, out
-of range or of the wrong width is `E_CIRCUIT_NOISE`, located at the annotation. How noise is
-simulated is in [methods.md](methods.md).
+of range or of the wrong width is `E_CIRCUIT_NOISE`, located at the annotation.
 
 ### Examples
 
@@ -262,8 +260,7 @@ A circuit is *dynamic* when it has an `if`, a `reset`, or uses a qubit after mea
 mid-circuit `measure` collapses the qubit and writes the clbit; `reset` returns a qubit to
 \|0⟩. `if (cond) body` runs the body on the shots whose clbits satisfy the condition, and
 `else` on the others. A body is one statement or a `{ ... }` block of gates, `measure`,
-`reset`, `barrier` and nested `if`. How each route runs a dynamic circuit is in
-[methods.md](methods.md).
+`reset`, `barrier` and nested `if`.
 
 | Condition | True when |
 |---|---|

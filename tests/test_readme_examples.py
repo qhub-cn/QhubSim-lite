@@ -60,7 +60,7 @@ SOURCES = [README, README_EN, *DOCS]
 """The files whose examples run: the README (Chinese, then English), then the reference files
 under ``docs/``."""
 
-MIN_PYTHON, MIN_QASM, MIN_COMMANDS, MIN_JSON = 10, 10, 4, 2
+MIN_PYTHON, MIN_QASM, MIN_COMMANDS, MIN_JSON = 10, 9, 4, 2
 """At least this many examples of each kind are run, over all of ``SOURCES``: the counts when
 this was written, so losing the markers (or the extraction) fails instead of passing on
 nothing."""

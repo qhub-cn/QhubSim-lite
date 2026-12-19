@@ -72,11 +72,11 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 
 态矢量模拟和 Qiskit Aer 0.17.2 的对比：深度 50 的随机线路，1000 次采样，左边单精度，右边双精度。纵轴是计算时间（对数坐标），越低越快。
 
-<p>
-<img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU：QhubSim-lite、Qiskit Aer、Qiskit Aer + cuStateVec 的计算时间，单精度和双精度" width="100%"><br>
-<img src="docs/_static/speed-gh200-cpu.svg" alt="NVIDIA GH200 CPU：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度" width="100%"><br>
-<img src="docs/_static/speed-mi250x.svg" alt="AMD MI250X：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度" width="100%">
-</p>
+![NVIDIA GH200 GPU：QhubSim-lite、Qiskit Aer、Qiskit Aer + cuStateVec 的计算时间，单精度和双精度](docs/_static/speed-gh200-gpu.svg)
+
+![NVIDIA GH200 CPU：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度](docs/_static/speed-gh200-cpu.svg)
+
+![AMD MI250X：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度](docs/_static/speed-mi250x.svg)
 
 - **GH200 GPU**：23 个量子比特起，两种精度下都比 Aer 快 1.5 到 1.7 倍；20 个量子比特以下 Aer 持平或更快。
 - **GH200 CPU**：单精度 22 个量子比特起快 1.1 到 1.3 倍；双精度 27 个量子比特起与 Aer 持平，之前 Aer 更快。
@@ -86,20 +86,18 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 
 ## 文档
 
-文档目前只有英文：
+每页讲一件事，都从这里进入；目前只有英文：
 
 | 页面 | 内容 |
 |---|---|
 | [Install](docs/install.md) | CPU、NVIDIA GPU、AMD GPU 的安装与检查 |
-| [The OpenQASM 3 dialect](docs/qasm3.md) | 门、修饰符、噪声、动态线路及不支持的语法 |
-| [Options, results and errors](docs/reference.md) | 全部选项、结果格式、可复现性、错误码 |
-| [Simulation methods](docs/methods.md) | 模拟方法、精度与内存 |
-| [Use from an AI assistant (MCP)](docs/mcp.md) | 通过 MCP 让 AI 助手编写和运行线路、读取结果 |
+| [OpenQASM 3](docs/qasm3.md) | 线路怎么写：门、修饰符、噪声、动态线路及不支持的语法 |
+| [Options, results and errors](docs/reference.md) | 运行时传什么、得到什么：全部选项、结果格式、可复现性、错误码 |
+| [Simulation methods](docs/methods.md) | 线路怎么算：三种方法的选择、限制、精度与内存 |
+| [Use from an AI assistant](docs/mcp.md) | 通过 MCP 让 AI 助手编写和运行线路、读取结果 |
 | [Performance](docs/performance.md) | 与 Qiskit Aer 的速度对比 |
-| [Design notes](docs/design.md) | 设计思路和取舍 |
-| [Contributing](docs/contributing.md)、[Testing](docs/testing.md) | 提交前的检查、文档字符串规范、测试 |
-
-在仓库目录里先 `pip install -e ".[docs]"`，再 `sphinx-build -W -b html docs docs/_build/html`，打开 `docs/_build/html/index.html` 就能在本地浏览这些文档和 API 参考。
+| [Design](docs/design.md) | 内部实现与取舍，改引擎前读 |
+| [Contributing](docs/contributing.md) | 开发环境、提交前的检查、测试、文档字符串规范 |
 
 ## 许可证
 

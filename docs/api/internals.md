@@ -2,7 +2,7 @@
 
 These modules implement route selection and simulation. They are not a stable API.
 See [Simulation methods](../methods.md) for how each method works and
-[Design notes](../design.md) for implementation choices.
+[Design](../design.md) for implementation choices.
 
 | Module | Contents |
 |---|---|
