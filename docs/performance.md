@@ -130,6 +130,8 @@ tables set 0.0.1 beside the current code, measured in December 2026:
   (NumPy 2.4.6). There the current code ran with `OPENBLAS_THREAD_TIMEOUT=8`, which the
   package sets on Arm ([Reference, "CPU threads"](reference.md#cpu-threads)), and 0.0.1
   without it.
+- the CPU columns of the current code were measured again, in a job of their own, after
+  the number of pieces a pass is cut into was set from measurements on both nodes.
 
 **GPUs.**
 
@@ -155,20 +157,20 @@ tables set 0.0.1 beside the current code, measured in December 2026:
 
 | Circuit | Neoverse-V2 0.0.1 | now | EPYC 0.0.1 | now |
 |---|---|---|---|---|
-| `rand12x50` | 0.00328 | 0.00364 | 0.00428 | 0.00712 |
-| `rand16x50` | 0.0497 | 0.0255 | 0.0640 | 0.0687 |
-| `rand20x50` | 0.511 | 0.0706 | 1.28 | 0.235 |
-| `rand20x50`, double | 0.776 | 0.0881 | 2.16 | 0.296 |
-| `rand24x50` | 9.39 | 0.753 | 19.0 | 2.59 |
-| `rand24x50`, double | 16.3 | 1.25 | 40.4 | 3.90 |
-| `rand26x50` | 45.5 | 2.87 | 68.4 | 6.83 |
-| `qft20` | 0.0803 | 0.0205 | 0.205 | 0.0517 |
-| `qft24` | 1.63 | 0.186 | 2.75 | 0.697 |
-| `ghz28` (`method="statevector"`) | 7.27 | 0.518 | 8.21 | 0.690 |
-| `ccx20x20` | 0.284 | 0.0423 | 0.638 | 0.122 |
+| `rand12x50` | 0.00328 | 0.00363 | 0.00428 | 0.00698 |
+| `rand16x50` | 0.0497 | 0.0232 | 0.0640 | 0.0437 |
+| `rand20x50` | 0.511 | 0.0667 | 1.28 | 0.202 |
+| `rand20x50`, double | 0.776 | 0.0856 | 2.16 | 0.268 |
+| `rand24x50` | 9.39 | 0.663 | 19.0 | 2.04 |
+| `rand24x50`, double | 16.3 | 1.19 | 40.4 | 3.66 |
+| `rand26x50` | 45.5 | 2.77 | 68.4 | 6.93 |
+| `qft20` | 0.0803 | 0.0186 | 0.205 | 0.0376 |
+| `qft24` | 1.63 | 0.165 | 2.75 | 0.434 |
+| `ghz28` (`method="statevector"`) | 7.27 | 0.543 | 8.21 | 0.638 |
+| `ccx20x20` | 0.284 | 0.0356 | 0.638 | 0.107 |
 
-Four cells are slower than in 0.0.1: `rand24x50` in double precision on the MI250X, the
-12-qubit `rand12x50` on both CPUs (by 0.4 and 3 ms) and `rand16x50` on the EPYC node (by 7 %).
+Three cells are slower than in 0.0.1: `rand24x50` in double precision on the MI250X and the
+12-qubit `rand12x50` on both CPUs (by 0.4 and 3 ms).
 
 **Other routes.** The noisy, dynamic and density-matrix routes share the kernels. A few of
 their cells on the GH200, same protocol; the 0.0.1 column is the November figure of the

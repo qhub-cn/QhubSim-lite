@@ -30,6 +30,26 @@ def test_small_arrays_and_one_thread_are_not_cut(monkeypatch: pytest.MonkeyPatch
     assert _threads.pieces(1 << 20, 1 << 30) == [(0, 1 << 20)]
 
 
+def test_piece_count_grows_with_the_square_root_of_the_size(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_threads, "_count", 70)
+    low = _threads.MIN_PARALLEL_ELEMENTS
+    assert [_threads.piece_count(low << k) for k in range(11)] == \
+        [4, 8, 8, 16, 16, 32, 32, 64, 64, 70, 70]
+    assert _threads.piece_count(low << 20) == 70
+    monkeypatch.setattr(_threads, "_count", 6)
+    assert [_threads.piece_count(low << k) for k in (0, 1, 2, 20)] == [4, 6, 6, 6]
+
+
+@pytest.mark.parametrize(("threads", "want"), [(70, 64), (64, 64), (128, 128), (6, 8), (3, 4)])
+def test_prefixes_of_a_qubit_shaped_array_stay_near_the_thread_count(
+        monkeypatch: pytest.MonkeyPatch, threads: int, want: int) -> None:
+    """Axes of length 2 only allow powers of two: the nearest one within 1.5 times."""
+    monkeypatch.setattr(_threads, "_count", threads)
+    monkeypatch.setattr(_threads, "MIN_PARALLEL_ELEMENTS", 2)
+    assert len(_threads.prefixes((2,) * 30, 1 << 30)) == want
+
+
 @pytest.mark.parametrize("length", [1, 2, 3, 7, 8, 64, 1000, 4097])
 def test_pieces_cover_the_axis_once(four: None, length: int) -> None:
     cuts = _threads.pieces(length, 1 << 20)

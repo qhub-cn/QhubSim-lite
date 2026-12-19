@@ -267,8 +267,8 @@ class RunOptions:
             the counts.
         precision: ``"single"`` (default) for complex64 amplitudes, or ``"double"``
             for complex128. Stabilizer routes do not store amplitudes.
-        fusion: Maximum fused block width in qubits. ``None`` (default) selects 3
-            on NumPy or 7 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set
+        fusion: Maximum fused block width in qubits. ``None`` (default) selects 6
+            on NumPy or 3 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set
             the cap. Density-matrix runs cap the selected width at 4. Stabilizer
             routes ignore it.
         trajectories: Nonnegative trajectory count for static noisy state-vector

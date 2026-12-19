@@ -30,7 +30,7 @@ THREADS_ENV = "QHUBSIM_NUM_THREADS"
 """Environment variable that sets the pool's size; 1 keeps every pass on the calling
 thread."""
 
-MIN_PARALLEL_ELEMENTS = 1 << 17
+MIN_PARALLEL_ELEMENTS = 1 << 15
 """Arrays below this many elements are processed by the caller alone: handing pieces to the
 pool costs more than the pass. Read at call time, so a test can lower it."""
 
@@ -105,13 +105,17 @@ def piece_count(elements: int) -> int:
         elements: The elements of the array the pass covers.
 
     Returns:
-        1 when the array is below ``MIN_PARALLEL_ELEMENTS`` or one thread is configured,
-        else up to two per thread, each of at least ``MIN_PARALLEL_ELEMENTS // 4`` elements.
+        1 when the array is below ``MIN_PARALLEL_ELEMENTS`` or one thread is configured.
+        Otherwise the number grows with the square root of the size, since each piece
+        handed to a thread has a fixed cost: 4 below twice ``MIN_PARALLEL_ELEMENTS``
+        elements and twice as many for every factor 4 from there, up to the number of
+        threads.
     """
     threads = thread_count()
     if threads <= 1 or elements < MIN_PARALLEL_ELEMENTS:
         return 1
-    return max(1, min(2 * threads, elements // max(1, MIN_PARALLEL_ELEMENTS // 4)))
+    doublings = (elements // max(1, MIN_PARALLEL_ELEMENTS)).bit_length() + 1
+    return max(1, min(threads, 2 << ((doublings + 1) // 2)))
 
 
 def pieces(length: int, elements: int) -> list[tuple[int, int]]:
@@ -135,8 +139,9 @@ def pieces(length: int, elements: int) -> list[tuple[int, int]]:
 def prefixes(shape: Sequence[int], elements: int) -> list[tuple[Any, ...]]:
     """Index prefixes that cut an array of ``shape`` into the pieces of one pass.
 
-    The leading axes are cut one index at a time until there are enough pieces; an axis too
-    long for that is cut into ranges instead and ends the cutting.
+    The leading axes are cut one index at a time while that keeps the pieces within one and
+    a half times ``piece_count``; an axis too long for that is cut into ranges instead and
+    ends the cutting. 70 threads so get 64 pieces of an array of axes of length 2, not 128.
 
     Args:
         shape: The array's shape.
@@ -153,13 +158,15 @@ def prefixes(shape: Sequence[int], elements: int) -> list[tuple[Any, ...]]:
     for size in shape:
         if len(cuts) >= want:
             break
-        if len(cuts) * size <= 2 * want:
+        if 2 * len(cuts) * size <= 3 * want:
             cuts = [(*c, i) for c in cuts for i in range(size)]
-        else:
-            step = -(-size // -(-want // len(cuts)))
+            continue
+        parts = min(size, want // len(cuts))
+        if parts > 1:
+            step = -(-size // parts)
             cuts = [(*c, slice(a, min(size, a + step))) for c in cuts
                     for a in range(0, size, step)]
-            break
+        break
     return cuts
 
 

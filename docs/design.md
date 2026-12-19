@@ -183,14 +183,19 @@ per block on the GH200 (rand30x50 3.20 s against 2.25 s).
 
 **CPU threads.** NumPy runs a copy or an element-wise operation on one core. `StateBatch`
 cuts those passes into pieces for a thread pool (`_threads`), one thread per CPU of the
-process; the GEMMs stay on the BLAS's threads. A one-pass variant that also called the BLAS
-from the pool's threads was tried and dropped: with more calling threads than the OpenBLAS
-build's limit (64) it corrupted the heap on both CPU nodes. OpenBLAS's threads spin for a
-while after a GEMM. On the Arm node they kept the pool's threads off the cores: rand26x50
-took 6.7 s at width 7, and 3.6 s with `OPENBLAS_THREAD_TIMEOUT=8`, which the package
-therefore sets on Arm when it can (`qhubsim/__init__.py`). On the EPYC node the short spin
-was the slower setting (rand24x50 at width 6: 4.83 s against 3.55 s), so x86 keeps
-OpenBLAS's default.
+process; the GEMMs stay on the BLAS's threads. A pass over 2^15 elements or more is cut:
+into 4 pieces at 2^15, twice as many for every factor 4 in size from 2^16 on, up to the
+thread count. The fastest number of pieces was measured on both CPU nodes from 15 to 27
+qubits. It grows about with the square root of the state's size, since each piece handed to
+a thread has a fixed cost, and the x86 node wants about twice the pieces of the Arm node;
+the rule lies between the two, within 11 % of each node's best. A one-pass variant that also
+called the BLAS from the pool's threads was tried and dropped: with more calling threads
+than the OpenBLAS build's limit (64) it corrupted the heap on both CPU nodes. OpenBLAS's
+threads spin for a while after a GEMM. On the Arm node they kept the pool's threads off the
+cores: rand26x50 took 6.7 s at width 7, and 3.6 s with `OPENBLAS_THREAD_TIMEOUT=8`, which
+the package therefore sets on Arm when it can (`qhubsim/__init__.py`). On the EPYC node the
+short spin was the slower setting (rand24x50 at width 6: 4.83 s against 3.55 s), so x86
+keeps OpenBLAS's default.
 
 **Narrow dense blocks: slices or GEMM.** These figures are of the array operations alone,
 from November 2026, before the in-place kernel and the thread pool: a GPU now applies the

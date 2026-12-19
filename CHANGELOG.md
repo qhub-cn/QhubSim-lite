@@ -8,7 +8,8 @@ Faster state-vector simulation on both backends; results are unchanged.
   instead of a transpose-copy and a matrix product. The default fusion width on CuPy is
   now 3.
 - CPU: the passes NumPy runs on one core (transpose-copies, slice arithmetic, norms) are
-  split over a pool of threads, one per CPU of the process (`QHUBSIM_NUM_THREADS`), and a
+  split over a pool of threads, one per CPU of the process (`QHUBSIM_NUM_THREADS`), into a
+  number of pieces that grows with the square root of the state's size, and a
   dense block reuses one spare array instead of allocating per gate. The default fusion
   width on NumPy is now 6. One transpose-copy serves two consecutive blocks on disjoint
   qubits.
