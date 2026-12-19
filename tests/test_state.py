@@ -1110,6 +1110,8 @@ def _kernel_cases() -> list[tuple[str, object]]:
         ("collapse", lambda sb: sb.collapse(1, np.arange(rows) % 2)),
         ("reset", lambda sb: sb.reset(1, np.arange(rows) % 2)),
         ("probabilities", lambda sb: sb.probabilities(0)),
+        ("apply_pair_trace_mix", lambda sb: sb.apply_pair_trace_mix(
+            [moved(sb)], [(moved(sb) + 1) % sb.num_qubits], 0.7, 0.15)),
         ("apply_diagonal", lambda sb: sb.apply_diagonal(np.exp(1j * np.arange(8)), [0, 4, 2])),
         ("apply_controlled, 1 qubit by slices", lambda sb: sb.apply_controlled(
             random_unitary(2, rng), (), 0, [moved(sb)])),
@@ -1178,3 +1180,28 @@ def test_kernels_hold_at_most_two_states(backend, monkeypatch, traced, name):
     share = PASS_SHARE if name.startswith(PASS_WISE) else LIVE_FACTOR - 1
     assert m["extra"] <= share * state_bytes + slack, \
         f"{name}: {m['extra'] / state_bytes:.3f} states beside the state (at most {share})"
+
+
+@pytest.mark.parametrize("name", [c[0] for c in KERNEL_CASES if not isinstance(c[1], tuple)])
+def test_kernels_hold_at_most_two_states_beside_a_spare(backend, traced, name):
+    """After a dense block NumPy keeps the array the block replaced as a spare, so the state
+    and the spare are already LIVE_FACTOR state-sized arrays. A kernel that follows adds
+    nothing state-sized to them: it uses the spare for its temporaries or gives it up before
+    it allocates. On CuPy, which keeps no spare, the bound is that of
+    test_kernels_hold_at_most_two_states."""
+    call = dict(KERNEL_CASES)[name]
+    rng = np.random.default_rng(79)
+    sb, _ = scrambled(backend, 14, "single", rng, rows=16, per_row=True)
+    sb.apply_dense(random_unitary(32, rng), [4, 0, 2, 1, 3])
+    held = sb._scratch is not None
+    assert held == (backend.name == "numpy")
+    state_bytes = 16 * (1 << 14) * 8
+    with peak_bytes(backend) as m:
+        out = call(sb)
+        del out
+    slack = state_bytes // 16 + (256 << 10)
+    if backend.name == "numpy":
+        slack += (128 << 10) * _threads.piece_count(state_bytes // 16)
+    share = 0 if held else LIVE_FACTOR - 1
+    assert m["extra"] <= share * state_bytes + slack, \
+        f"{name}: {m['extra'] / state_bytes:.3f} states beside the state and the spare"

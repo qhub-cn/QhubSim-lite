@@ -508,7 +508,10 @@ class StateBatch:
         for i, b in enumerate(cbits):
             base[axis[b]] = (state >> i) & 1
         if t <= _SLICE_MAX_TARGETS:
-            self._combine_in_place(self._parts(view, axis, base, tbits), m)
+            spare = self._spare_view(view)
+            self._combine_in_place(self._parts(view, axis, base, tbits), m,
+                                   None if spare is None
+                                   else self._parts(spare, axis, base, tbits))
             return
         # Wide target: GEMM on the controlled sub-block (a 2^-c share of the state).
         self._scratch = None
@@ -777,8 +780,9 @@ class StateBatch:
         ``keep`` is negative for the p above 1 the channel accepts, up to 4^k / (4^k - 1)).
 
         The paired amplitudes are 2^k slices of a split view of the state: their sum goes to
-        one temporary of a slice's size (a 4^-k share of the state), the state is scaled in
-        place and the sum added onto each slice in place. When that view would exceed the
+        one temporary of a slice's size (a 4^-k share of the state; a slice of the spare
+        array while NumPy holds one), the state is scaled in place and the sum added onto
+        each slice in place. When that view would exceed the
         array rank limit (``_MAX_RANK``, read at call time: 2k qubits with gaps between
         them, only in a state of 32 qubits or more) the 2k qubits are first moved to the
         bottom, one transpose-copy, as ``apply_dense`` moves its targets.
@@ -806,15 +810,20 @@ class StateBatch:
             bits = [self._pos[q] for q in qa + qb]
         view, axis = self._split(bits)
         parts = []
+        spare = self._spare_view(view)
+        t = None
         for c in range(1 << k):
             idx: list[Any] = [slice(None)] * view.ndim
             for i in range(k):
                 idx[axis[bits[i]]] = idx[axis[bits[k + i]]] = (c >> i) & 1
             parts.append(view[tuple(idx)])
+            if c == 0 and spare is not None:
+                t = spare[tuple(idx)]       # the spare's first slice holds the sum
         s = self.real_dtype.type(spread)
         # NumPy: a factor in the state's dtype, so the in-place multiply needs no cast buffer
         kp = (self.dtype if self.backend.name == "numpy" else self.real_dtype).type(keep)
-        t = self.xp.empty_like(parts[0])
+        if t is None:
+            t = self.xp.empty_like(parts[0])
 
         def total(v: list[Any]) -> None:
             """``t <- spread * Σ parts`` on one piece.
@@ -1625,7 +1634,8 @@ class StateBatch:
         s *= s
         return s.reshape(rows, int(np.prod(s.shape[1:]))).sum(axis=1, dtype=self.xp.float64)
 
-    def _combine_in_place(self, a: list[Any], u: np.ndarray) -> None:
+    def _combine_in_place(self, a: list[Any], u: np.ndarray,
+                          buf: list[Any] | None = None) -> None:
         """``a[j] <- Σ_i u[j, i] a[i]`` for disjoint views ``a`` of the state, in place.
 
         On NumPy the views are cut into pieces that the thread pool combines side by side
@@ -1634,30 +1644,43 @@ class StateBatch:
         Args:
             a: The 2^t slice views of the state (``_parts``), overwritten.
             u: The host ``2^t x 2^t`` matrix; slice i is index i.
+            buf: The same slices of the spare array (``_spare_view``), used as the
+                temporaries, or None to allocate them.
         """
-        self._for_pieces(a, lambda piece: self._combine_piece(piece, u))
+        if buf is None:
+            self._for_pieces(a, lambda piece: self._combine_piece(piece, u))
+            return
+        d = len(a)
+        self._for_pieces([*a, *buf], lambda piece: self._combine_piece(piece[:d], u, piece[d:]))
 
-    def _combine_piece(self, a: list[Any], u: np.ndarray) -> None:
+    def _combine_piece(self, a: list[Any], u: np.ndarray,
+                       buf: list[Any] | None = None) -> None:
         """``a[j] <- Σ_i u[j, i] a[i]`` for disjoint views ``a`` of the state, in place.
 
         Zero entries are skipped. An output that reads only its own slice is a scale; of
         the others, all but one go to a temporary while every input is intact, the last is
         computed into its own slice, then the temporaries are written back. For a dense
-        2^t x 2^t ``u`` that is 2^t - 1 slices plus one product, one state's worth.
+        2^t x 2^t ``u`` that is 2^t - 1 slices plus one product, one state's worth. With
+        ``buf`` nothing is allocated: temporary j is ``buf[j]``, and the products go through
+        the buffer of the slice that is computed in place, which needs none.
 
         Args:
             a: The 2^t slice views of the state (``_parts``), overwritten.
             u: The host ``2^t x 2^t`` matrix; slice i is index i.
+            buf: Arrays shaped as ``a`` that overlap neither it nor one another, or None.
         """
         d = len(a)
         coef = u.astype(self.dtype)
         terms = [[i for i in range(d) if u[j, i] != 0] for j in range(d)]
         own = [j for j in range(d) if all(i == j for i in terms[j])]
         mixed = [j for j in range(d) if j not in own]
-        pending = [(j, self._combination(a, u, coef, j, terms[j], None)) for j in mixed[:-1]]
+        tmp = buf[mixed[-1]] if buf is not None and mixed else None
+        pending = [(j, self._combination(a, u, coef, j, terms[j], None,
+                                         None if buf is None else buf[j], tmp))
+                   for j in mixed[:-1]]
         if mixed:
             j = mixed[-1]
-            self._combination(a, u, coef, j, terms[j], a[j])
+            self._combination(a, u, coef, j, terms[j], a[j], None, tmp)
         for j in own:
             if not terms[j]:
                 a[j][...] = 0
@@ -1668,7 +1691,7 @@ class StateBatch:
 
     @staticmethod
     def _combination(a: list[Any], u: np.ndarray, coef: np.ndarray, j: int,
-                     terms: list[int], out: Any) -> Any:
+                     terms: list[int], out: Any, into: Any = None, tmp: Any = None) -> Any:
         """``Σ_{i in terms} u[j, i] a[i]`` into a new array, or into ``out`` (= ``a[j]``).
 
         A factor of exactly 1 is an add or a copy, not a multiply.
@@ -1681,13 +1704,22 @@ class StateBatch:
             terms: The non-empty list of i with ``u[j, i] != 0``.
             out: ``a[j]`` to accumulate in place (every other input still intact), or None
                 for a new array.
+            into: With ``out`` None, a NumPy array of ``a[j]``'s shape to hold the sum in
+                place of a new one.
+            tmp: A NumPy array of that shape for each product, in place of a new one.
 
         Returns:
-            The sum: ``out`` itself, or the new array.
+            The sum: ``out`` itself, ``into``, or the new array.
         """
         if out is None:
             first, rest = terms[0], terms[1:]
-            acc = a[first].copy() if u[j, first] == 1 else a[first] * coef[j, first]
+            if into is None:
+                acc = a[first].copy() if u[j, first] == 1 else a[first] * coef[j, first]
+            elif u[j, first] == 1:
+                acc = into
+                acc[...] = a[first]
+            else:
+                acc = np.multiply(a[first], coef[j, first], out=into)
         else:
             acc = out
             if j in terms:
@@ -1702,8 +1734,10 @@ class StateBatch:
         for i in rest:
             if u[j, i] == 1:
                 acc += a[i]
-            else:
+            elif tmp is None:
                 acc += a[i] * coef[j, i]
+            else:
+                acc += np.multiply(a[i], coef[j, i], out=tmp)
         return acc
 
     def _to_bottom(self, qs: Sequence[int]) -> None:
@@ -1842,6 +1876,26 @@ class StateBatch:
         if spare is None or spare.shape != self._data.shape or spare.dtype != self._data.dtype:
             spare = np.empty(self._data.shape, dtype=self._data.dtype)
         return spare
+
+    def _spare_view(self, view: Any) -> Any:
+        """The spare array shaped as a split view of the state, for use as temporaries.
+
+        A kernel that writes its temporaries there allocates nothing, so the spare a dense
+        block left behind does not add to what the kernel holds. The spare stays the spare:
+        its content is not kept between kernels.
+
+        Args:
+            view: A view of the whole state (``_split``).
+
+        Returns:
+            The spare reshaped to ``view.shape``, or None when there is none of the state's
+            shape and dtype (always on CuPy).
+        """
+        spare = self._scratch
+        if (spare is None or self.backend.name != "numpy" or spare.shape != self._data.shape
+                or spare.dtype != self._data.dtype or not spare.flags.c_contiguous):
+            return None
+        return spare.reshape(view.shape)
 
     def _scale(self, v: list[Any]) -> None:
         """``v[0] *= v[1]`` in place: one piece of a broadcast multiply (``_for_pieces``).
