@@ -14,6 +14,9 @@ Faster state-vector simulation on both backends; results are unchanged.
   now 6.
 - On Arm, `qhubsim` sets `OPENBLAS_THREAD_TIMEOUT=8` when it is imported before NumPy and
   the variable is unset (`docs/reference.md`, "CPU threads").
+- CPU: a one- or two-qubit gate, or a depolarizing channel on the density matrix, that
+  follows a wider block no longer holds a third state-sized array; a run stays within the
+  two the memory check counts.
 
 ## 0.0.1
 
