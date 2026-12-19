@@ -141,7 +141,7 @@ def prefixes(shape: Sequence[int], elements: int) -> list[tuple[Any, ...]]:
 
     The leading axes are cut one index at a time while that keeps the pieces within one and
     a half times ``piece_count``; an axis too long for that is cut into ranges instead and
-    ends the cutting. 70 threads so get 64 pieces of an array of axes of length 2, not 128.
+    ends the cutting. So 70 threads get 64 pieces of an array whose axes have length 2, not 128.
 
     Args:
         shape: The array's shape.

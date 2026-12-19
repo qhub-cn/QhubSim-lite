@@ -130,6 +130,8 @@ These numbers come from measurement:
 | `RAW_MAX_TARGETS`, `HIP_MAX_TARGETS` | `_gpu_kernels.py` | the widest block a GPU applies by its in-place kernel, on CUDA and on ROCm |
 | `DENSE_SLICE_MAX_WIDTH` | `engine.py` | the widest dense block the array path applies by slices instead of a GEMM |
 | `STACKED_MIN_SHARE` | `channel_apply.py` | the share of rows at which a channel occurrence takes the stacked per-row product |
+| `MIN_PARALLEL_ELEMENTS`, `piece_count` | `_threads.py` | the smallest array the CPU's thread pool cuts, and into how many pieces |
+| `OPENBLAS_THREAD_TIMEOUT=8` | `__init__.py` | on Arm, how long OpenBLAS's threads spin after a matrix product |
 
 All in single precision; each setting in its own process, median of 3 timed runs after one
 discarded warm-up run. Machines:
@@ -147,10 +149,10 @@ rand28x50 on the GPUs and rand24x50 on the CPUs.
 | fusion width | GH200 | MI250X GCD | Neoverse-V2, 70 cores | EPYC, 128 cores |
 |---|---|---|---|---|
 | 3 | **0.537** | 1.61 | – | – |
-| 4 | 0.612 | **1.60** | 0.904 | 3.98 |
-| 5 | 0.660 | 4.31 | **0.733** | 3.13 |
-| 6 | 0.971 | 4.80 | 0.740 | 2.65 |
-| 7 | 0.992 | 3.40 | 0.861 | **2.62** |
+| 4 | 0.612 | **1.60** | 0.763 | 3.29 |
+| 5 | 0.660 | 4.31 | **0.644** | 2.40 |
+| 6 | 0.971 | 4.80 | 0.662 | 2.14 |
+| 7 | 0.992 | 3.40 | 0.790 | **1.96** |
 
 On a GPU a block of up to 5 qubits is one in-place pass (`_gpu_kernels.apply_in_place`),
 and a wider one a transpose-copy and a GEMM. The kernel's time grows with the block: on the
@@ -166,12 +168,17 @@ On a CPU a block costs a GEMM and at most one transpose-copy whatever its width,
 wide blocks win. When a copy is made, the next dense block's qubits go to the top bits in
 the same copy if the two blocks share none, and that block's product (`u @ x` on the top
 bits) needs no copy; narrower blocks pair up more often, which moved the best width down
-from 7. NumPy's default is 6: within 4 % of the best on the five circuits swept on the
-Neoverse node (rand24x50, rand26x50 2.86 s against 2.71 s at 5, qft24, ghz28, rand20x50)
-and within 7 % on the EPYC node (rand26x50 6.92 s against 6.51 s at 7), where 7 is as good;
-7 is 14 to 17 % slower than the best for the random circuits on the Neoverse node. Widths
-above 7 were not measured. The EPYC figures vary between nodes and jobs by more than a
-tenth.
+from 7. NumPy's default is 6, from five circuits swept on both CPU nodes (rand20x50,
+rand24x50, rand26x50, qft24, ghz28):
+
+- on the Neoverse node 6 is the best width or within 3 % of it (rand24x50 in the table;
+  rand26x50 2.75 s against 2.73 s at 5), and 7 is 14 to 23 % slower than the best on the
+  random circuits;
+- on the EPYC node 6 is the best width or within 9 % of it (rand24x50 in the table;
+  rand26x50 6.95 s against 6.58 s at 7), and 7 is as good overall: faster on the random
+  circuits, 11 % slower on ghz28.
+
+Widths above 7 were not measured.
 
 The widths were chosen on circuits of the benchmark set, which favours the defaults on those
 cells. A cell the default does not suit: on the MI250X rand24x50 in double precision takes
@@ -183,19 +190,27 @@ per block on the GH200 (rand30x50 3.20 s against 2.25 s).
 
 **CPU threads.** NumPy runs a copy or an element-wise operation on one core. `StateBatch`
 cuts those passes into pieces for a thread pool (`_threads`), one thread per CPU of the
-process; the GEMMs stay on the BLAS's threads. A pass over 2^15 elements or more is cut:
-into 4 pieces at 2^15, twice as many for every factor 4 in size from 2^16 on, up to the
-thread count. The fastest number of pieces was measured on both CPU nodes from 15 to 27
-qubits. It grows about with the square root of the state's size, since each piece handed to
-a thread has a fixed cost, and the x86 node wants about twice the pieces of the Arm node;
-the rule lies between the two, within 11 % of each node's best. A one-pass variant that also
-called the BLAS from the pool's threads was tried and dropped: with more calling threads
-than the OpenBLAS build's limit (64) it corrupted the heap on both CPU nodes. OpenBLAS's
-threads spin for a while after a GEMM. On the Arm node they kept the pool's threads off the
-cores: rand26x50 took 6.7 s at width 7, and 3.6 s with `OPENBLAS_THREAD_TIMEOUT=8`, which
-the package therefore sets on Arm when it can (`qhubsim/__init__.py`). On the EPYC node the
-short spin was the slower setting (rand24x50 at width 6: 4.83 s against 3.55 s), so x86
-keeps OpenBLAS's default.
+process; the GEMMs stay on the BLAS's threads.
+
+*How many pieces.* A pass over fewer than 2^15 elements stays on the calling thread. From
+there the count is 4 at 2^15, 8 at 2^16 and doubles with every factor 4 in size, up to the
+thread count. The rule comes from a sweep of the random circuits with every pass cut into
+a fixed number of pieces, 1 to 256, at 15 to 27 qubits on the Neoverse node and 15 to 26
+on the EPYC node. Handing a piece to a thread has a fixed cost, so the fastest count grows
+about as the square root of the state's size: from 2 to 64 pieces between 15 and 24 qubits
+on the Neoverse node. The EPYC node's fastest count is two to four times that. The rule
+lies between the two and is within 11 % of the fastest count on each node at every size.
+
+*The BLAS and the pool.* A one-pass variant that also called the BLAS from the pool's
+threads was tried and dropped: with more calling threads than the OpenBLAS build's limit
+(64) it corrupted the heap on both CPU nodes.
+
+*OpenBLAS's spin.* OpenBLAS's threads spin for a while after a GEMM. On the Arm node they
+kept the pool's threads off the cores: rand26x50 took 6.7 s at width 7, and 3.6 s with
+`OPENBLAS_THREAD_TIMEOUT=8`, which the package therefore sets on Arm when it can
+(`qhubsim/__init__.py`). On the EPYC node the short spin was the slower setting (rand24x50
+at width 6: 4.83 s against 3.55 s), so x86 keeps OpenBLAS's default. These two
+comparisons predate the rule for the number of pieces.
 
 **Narrow dense blocks: slices or GEMM.** These figures are of the array operations alone,
 from November 2026, before the in-place kernel and the thread pool: a GPU now applies the
@@ -610,11 +625,11 @@ default.
 
 All run with pytest, parametrised over the backends available (`numpy` always; `cupy`
 when importable and a device exists), each also with its fast path forced on or off: the
-thread pool cutting small states, the device kernels switched off. Beyond pytest's exit status: with
-`QHUBSIM_REQUIRE_GPU=1` an unusable CuPy fails every CuPy case instead of skipping it
-(`conftest.py`), and the continuous-integration run of the whole suite fails when it ran
-fewer tests than the committed floor (`tests/test-floor`); assertion counts inside a test are
-not counted.
+thread pool cutting small states, the device kernels switched off. Beyond pytest's exit
+status: with `QHUBSIM_REQUIRE_GPU=1` an unusable CuPy fails every CuPy case instead of
+skipping it (`conftest.py`), and the continuous-integration run of the whole suite fails
+when it ran fewer tests than the committed floor (`tests/test-floor`); assertion counts
+inside a test are not counted.
 [testing.md](testing.md) gives the commands and what continuous integration checks.
 
 1. **Unit:** lexer/parser IR shapes and every parse error; gate matrices and modifiers
@@ -656,8 +671,8 @@ The benchmarks time a fixed set of circuits on the three machines of "Thresholds
 repetitions in a row per cell, recording the in-code compute time and, from the harness's own
 clock, a fresh process. Every result records the revision it came from, and results of two
 revisions are never pooled. The measurements of November 2026 come from one revision, that
-of 0.0.1; the static state-vector cells were measured again in December 2026, 0.0.1 and
-the current code side by side in one job. The November cells:
+of 0.0.1; the static state-vector cells were measured again in December 2026, on 0.0.1
+and on the current code. The November cells:
 
 - GPU, the GH200 and the MI250X: `rand` circuits at N = 12 to 32 (depth 50; to 31 on the
   MI250X), QFTs at N = 12 to 28, a GHZ on the state vector, a circuit of 3-qubit gates, two

@@ -8,11 +8,10 @@ Faster state-vector simulation on both backends; results are unchanged.
   instead of a transpose-copy and a matrix product. The default fusion width on CuPy is
   now 3.
 - CPU: the passes NumPy runs on one core (transpose-copies, slice arithmetic, norms) are
-  split over a pool of threads, one per CPU of the process (`QHUBSIM_NUM_THREADS`), into a
-  number of pieces that grows with the square root of the state's size, and a
-  dense block reuses one spare array instead of allocating per gate. The default fusion
-  width on NumPy is now 6. One transpose-copy serves two consecutive blocks on disjoint
-  qubits.
+  split over a pool of threads, one per CPU of the process (`QHUBSIM_NUM_THREADS`). A dense
+  block reuses one spare array instead of allocating per gate, and one transpose-copy
+  serves two consecutive blocks on disjoint qubits. The default fusion width on NumPy is
+  now 6.
 - On Arm, `qhubsim` sets `OPENBLAS_THREAD_TIMEOUT=8` when it is imported before NumPy and
   the variable is unset (`docs/reference.md`, "CPU threads").
 

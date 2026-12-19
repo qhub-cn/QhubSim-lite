@@ -122,16 +122,16 @@ After 0.0.1 the static state-vector route was reworked: on a GPU a block of up t
 are spread over a thread pool ([Design notes, "Thresholds"](design.md#thresholds)). The
 tables set 0.0.1 beside the current code, measured in December 2026:
 
-- the two versions one after the other in one job on one node, each at its own default
-  fusion width (0.0.1: 7 on the GPUs and 3 on the CPUs; now 3 and 6);
 - `compute_time_s` in seconds, the median of 3 runs after a warm-up, 1000 shots, single
-  precision unless a row says double;
-- on the machines above and, as a second CPU, the 70 Neoverse-V2 cores of the GH200 node
+  precision unless a row says double.
+- Each version at its own default fusion width: 7 on the GPUs and 3 on the CPUs in 0.0.1,
+  3 and 6 now.
+- On the machines above and, as a second CPU, the 70 Neoverse-V2 cores of the GH200 node
   (NumPy 2.4.6). There the current code ran with `OPENBLAS_THREAD_TIMEOUT=8`, which the
   package sets on Arm ([Reference, "CPU threads"](reference.md#cpu-threads)), and 0.0.1
   without it.
-- the CPU columns of the current code were measured again, in a job of their own, after
-  the number of pieces a pass is cut into was set from measurements on both nodes.
+- GPUs: the two versions one after the other in one job on one node. CPUs: the two
+  versions in two jobs, on the same EPYC node and on two nodes of the GH200 machine.
 
 **GPUs.**
 
