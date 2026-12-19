@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-# The whole suite on one of the organisation's own Linux machines, started by hand by a
-# maintainer. It never starts by itself: on a public repository nothing but a maintainer's
-# decision may run code on our machines. The job installs its own uv and Python (the runner
+# The whole suite on one of the organisation's own Linux machines, on every push to main and
+# by hand. It never runs for a pull request: only code that a maintainer has reviewed and
+# landed on main runs on our machines. The job installs its own uv and Python (the runner
 # account has no sudo). When the machine has an NVIDIA GPU, the matching CuPy is installed
 # and QHUBSIM_REQUIRE_GPU=1 makes every CuPy case run on it; without one the CuPy cases are
 # skipped, as on GitHub's runners.
 name: Self-hosted
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       python:
