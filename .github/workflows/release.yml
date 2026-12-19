@@ -4,7 +4,7 @@
 #   2. package   the sdist and the wheel, built, checked and run (package.yml, as in CI)
 #   3. github    the GitHub release: the two files, their SHA-256 sums, the changelog entry
 #      pypi      the two files on PyPI, by trusted publishing (no token or secret)
-# Run by hand (workflow_dispatch) it is a dry run: stages 1 and 2 only, on any branch.
+# Run by hand (workflow_dispatch) it is a dry run: stages 1 and 2 only, on any branch or tag.
 #
 # PyPI is off until the repository variable PYPI_PUBLISH is `true`. Before turning it on,
 # register this repository, the workflow file `release.yml` and the environment `pypi` as a
@@ -58,7 +58,7 @@ jobs:
   github:
     name: GitHub release
     needs: [version, package]
-    if: ${{ github.ref_type == 'tag' }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -101,7 +101,7 @@ jobs:
   pypi:
     name: PyPI
     needs: [version, package]
-    if: ${{ github.ref_type == 'tag' && vars.PYPI_PUBLISH == 'true' }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && vars.PYPI_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
