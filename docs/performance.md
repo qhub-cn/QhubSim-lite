@@ -4,9 +4,9 @@ Compute times, start-up costs and the largest circuits that run, on three machin
 [Simulation methods](methods.md) explains the routes and methods named here.
 
 The page holds two rounds of measurement. Everything on it was measured in November 2026 on
-version 0.0.1, except [The reworked state vector](#the-reworked-state-vector): the static
-state-vector route became faster after that release, and that section sets the current code
-beside 0.0.1.
+version 0.0.1, except two sections on the static state-vector route, which became faster
+after that release: [The reworked state vector](#the-reworked-state-vector) sets the current
+code beside 0.0.1, and [Against Qiskit Aer](#against-qiskit-aer) beside Qiskit Aer.
 
 ## Machines
 
@@ -184,6 +184,48 @@ tables above:
 | `feedback22` | `shot_branching` | 0.223 | 0.210 |
 | `feedback20r14` | `shot_branching` | 1.06 | 0.760 |
 | `noiselayers14` | `density_matrix` | 0.649 | 0.305 |
+
+## Against Qiskit Aer
+
+The static state-vector route beside the state-vector simulator of Qiskit Aer 0.17.2, measured
+in December 2026 on the current code. The circuits are random: 50 layers, each a `U` gate on
+every qubit followed by `cx` on neighbouring pairs, then a measurement of every qubit;
+`rand24x50` and the other `rand` rows of this page are members of the family.
+
+- Both simulators read the same OpenQASM 3 file. Aer ran the circuit as loaded, with no
+  `qiskit.transpile`, and with its own gate fusion at its default; QhubSim-lite ran at its
+  default fusion width.
+- Single precision in both, 1000 shots, seed 0.
+- A process per circuit and simulator: one run untimed, then three timed, of which the figure
+  shows the median. The time is `compute_time_s` here and the experiment's `time_taken` in
+  Aer: gates and sampling in both, without parsing.
+- On each machine the simulators ran one after the other in one job on one node.
+
+![NVIDIA GH200, GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec](_static/speed-gh200-gpu.svg)
+
+**GH200.** Aer built for CUDA, without and with cuStateVec (`cuStateVec_enable`). From 23 to
+32 qubits QhubSim-lite takes 0.60 to 0.65 of Aer's time and 0.65 to 0.67 of the cuStateVec
+build's (`rand30x50`: 2.26 s, 3.78 s and 3.48 s). From 15 to 21 qubits the three are within
+20 % of each other. Below 15 qubits Aer without cuStateVec takes half the time: 2.6 ms
+against 5.2 ms at 10 qubits. At 33 qubits Aer runs (33 s) and QhubSim-lite refuses the
+circuit, because the state and its one temporary do not fit
+([Largest circuits](#largest-circuits)).
+
+![NVIDIA GH200, CPU: compute time of QhubSim-lite and Qiskit Aer](_static/speed-gh200-cpu.svg)
+
+**The GH200 node's CPU**, 70 Neoverse-V2 cores, Aer with 70 threads. QhubSim-lite is faster
+from 11 to 14 qubits and from 22 qubits on, there by 1.1 to 1.3 times (`rand30x50`: 48 s
+against 59 s). From 15 to 20 qubits Aer is faster, by up to 1.8 times at 18 qubits
+(21 ms against 37 ms). Aer's step down at 15 qubits is where it starts to use its threads
+(`statevector_parallel_threshold`, 14 by default).
+
+![AMD MI250X: compute time of QhubSim-lite and Qiskit Aer](_static/speed-mi250x.svg)
+
+**MI250X**, one GCD, Aer built from source for ROCm 7.2.3. From 22 qubits QhubSim-lite is
+2.2 to 3.0 times as fast (`rand30x50`: 6.5 s against 19.2 s). From 15 to 19 qubits Aer is
+faster by 1.1 to 1.3 times, and at 10, 12 and 14 qubits by 2.3 to 2.5 times. Neither ran
+32 qubits on the 64 GiB GCD: QhubSim-lite refuses it for memory, and Aer failed with a
+device error.
 
 ## Shot count: the tableau and shot branching
 

@@ -81,6 +81,29 @@ In single precision, the state vector alone uses 2^N × 8 bytes: 8 GiB at 30 qub
 See the [options reference](docs/reference.md#options) for all options, including
 `return_statevector`, which is only available in Python.
 
+## Speed
+
+The three figures set the state-vector route beside Qiskit Aer 0.17.2: random circuits of
+depth 50 on 10 to 33 qubits, single precision, 1000 shots. The upper panel is the compute
+time, the lower one Aer's time divided by QhubSim-lite's; above 1× QhubSim-lite is faster.
+
+<p>
+<img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer + cuStateVec" width="640"><br>
+<img src="docs/_static/speed-gh200-cpu.svg" alt="NVIDIA GH200 CPU: compute time of QhubSim-lite and Qiskit Aer" width="640"><br>
+<img src="docs/_static/speed-mi250x.svg" alt="AMD MI250X: compute time of QhubSim-lite and Qiskit Aer" width="640">
+</p>
+
+- **GH200 GPU**: from 23 to 32 qubits, 1.5 to 1.7 times as fast as Aer and about 1.5 times
+  as fast as Aer with cuStateVec; up to 14 qubits Aer is about twice as fast.
+- **GH200 CPU** (70 cores): 1.1 to 1.3 times as fast from 22 qubits; from 15 to 20 qubits
+  Aer is faster, by up to 1.8 times.
+- **AMD MI250X**: 2.2 to 3 times as fast from 22 qubits; up to 19 qubits Aer is faster in
+  most cases.
+
+Both simulators ran the same OpenQASM 3 file in one job on one node, Aer without
+`transpile`. [Performance](docs/performance.md#against-qiskit-aer) gives the method and the
+details of each figure.
+
 ## Documentation
 
 The documentation is in English:
