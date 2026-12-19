@@ -10,8 +10,9 @@ how the engine works; the [home page](index.md) and the user guide describe how 
 QhubSim-lite is a pure-Python simulator for one machine and one GPU, with no compilation
 step. It runs OpenQASM 3 circuits from a `pip install`, on a laptop CPU, an NVIDIA GPU or an
 AMD GPU, at a speed that comes from the algorithms (fusion, few state copies, batched
-trajectories) and not from per-platform tuning. The code is meant to be read, changed and
-taught from.
+trajectories) and not from per-platform tuning: the few numbers that differ between
+machines are measured thresholds, all listed under ["Thresholds"](#thresholds). The code is
+meant to be read, changed and taught from.
 
 Design decisions:
 
@@ -26,8 +27,12 @@ Design decisions:
        operator = xp.asarray(operator)
        return operator @ state
    ```
+   One exception was added after 0.0.1, by measurement: on a GPU a block of up to 5 qubits
+   goes through one device kernel (`_gpu_kernels.py`), C source that CuPy compiles when it
+   is first used. The array path stays complete beside it: the tests run both and compare
+   them, and the array path is what runs when the kernel does not pass its check.
 5. Thorough documentation and tests.
-6. No compiled code.
+6. No build step: nothing is compiled when the package is installed.
 7. Measured performance is reported, with its limits ([performance.md](performance.md)).
 
 ## Goals, non-goals, anti-goals
@@ -45,7 +50,7 @@ Design decisions:
 - A Python API (`simulate(qasm_text_or_path, shots=…, seed=…, device=…, precision=…)`
   returning a result object with `counts`, `metadata` and an optional state vector) and a
   CLI (`python -m qhubsim --input … --shots … --seed … --output …`) with the same settings.
-- One array code path for both backends.
+- One array code path for both backends, complete on its own.
 - Typed errors with stable codes and a fixed exit code per family.
 
 **Non-goals:** more than one process or device, states larger than the device memory
@@ -55,8 +60,9 @@ other constructs [qasm3.md](qasm3.md#what-is-refused) lists.
 
 **Anti-goals** (would make it a failure even if it runs):
 
-- A second, backend-specific kernel implementation (RawKernel CUDA C on one side, NumPy
-  on the other). `cupy.ElementwiseKernel`/`RawKernel` are not used.
+- A GPU code path with no array-code equivalent. The one device kernel
+  (`_gpu_kernels.py`) has the `xp` path beside it, which the tests compare it with and
+  which runs when the kernel is unavailable.
 - A build step, a compiled extension, or a mandatory dependency beyond NumPy.
 - A per-shot Python loop for dynamic or noisy circuits.
 - Silently wrong sampling at large N in fp32 (the cumulative-sum precision trap).
@@ -84,7 +90,8 @@ How a fused gate is applied to the state is the choice that shapes everything el
    No transposes, in place for structured gates; a dense k-qubit gate costs 2^k passes,
    so only good for 1–2 qubits.
 3. **Per-backend kernels.** CuPy RawKernel + separate NumPy code. Fastest on GPU; two
-   code paths, CUDA C strings to keep working on ROCm. Rejected by decision 4.
+   code paths, CUDA C strings to keep working on ROCm. Rejected as the structure by
+   decision 4; one kernel of this kind was added later as a fast path (last item below).
 
 **Picked: a structure-dispatched mix of 1 and 2 in one `xp` path:**
 
@@ -103,60 +110,114 @@ How a fused gate is applied to the state is the choice that shapes everything el
   blocks, so the time sits in GEMM, which both NumPy (BLAS) and CuPy (cuBLAS / hipBLAS)
   do well.
 
+Two fast paths were added after 0.0.1, each beside the array code above and measured
+under "Thresholds":
+
+- *On a GPU*, a non-diagonal block of up to 5 qubits (4 on ROCm) is one in-place pass of a
+  device kernel (`_gpu_kernels.py`): no copy of the state and no GEMM. Wider blocks, and
+  every block when the kernel is unavailable, take the array path.
+- *On a CPU*, the copies and element-wise passes of the array path, which NumPy runs on one
+  core, are cut into pieces for a pool of threads (`_threads.py`), and one transpose-copy
+  can place the qubits of two consecutive dense blocks.
+
 ### Thresholds
 
-Three numbers per backend come from measurement: in `engine.py` the default fusion width
-(`DEFAULT_FUSION_WIDTH`) and the widest dense block applied by slices instead of a GEMM
-(`DENSE_SLICE_MAX_WIDTH`), in `channel_apply.py` the share of rows at which a channel
-occurrence takes the stacked per-row product (`STACKED_MIN_SHARE`, last below). They were
-chosen on an earlier sweep of the same kind; the figures here are those of a later run of
-the same measurements (November 2026), and the choices follow from them. All in single
-precision. The two widths: each setting in its own process, median of 3 timed runs after one
-discarded warm-up run (the 3 runs of a job agreed within 0.5 % on the GPUs and 1.8 % on the
-CPU). The share: both paths in one process, one after the other on the same batch, median of
-5 timed calls after one untimed (3 on the CPU). Machines:
-- an NVIDIA GH200 (Grace Hopper, 96 GiB), cupy-cuda13x 14.2.0;
+These numbers come from measurement:
+
+| Constant | Where | What it sets |
+|---|---|---|
+| `DEFAULT_FUSION_WIDTH` | `engine.py` | the default fusion width of each backend |
+| `RAW_MAX_TARGETS`, `HIP_MAX_TARGETS` | `_gpu_kernels.py` | the widest block a GPU applies by its in-place kernel, on CUDA and on ROCm |
+| `DENSE_SLICE_MAX_WIDTH` | `engine.py` | the widest dense block the array path applies by slices instead of a GEMM |
+| `STACKED_MIN_SHARE` | `channel_apply.py` | the share of rows at which a channel occurrence takes the stacked per-row product |
+| `MIN_PARALLEL_ELEMENTS`, `piece_count` | `_threads.py` | the smallest array the CPU's thread pool cuts, and into how many pieces |
+| `OPENBLAS_THREAD_TIMEOUT=8` | `__init__.py` | on Arm, how long OpenBLAS's threads spin after a matrix product |
+
+All in single precision; each setting in its own process, median of 3 timed runs after one
+discarded warm-up run. Machines:
+- an NVIDIA GH200 (Grace Hopper, 96 GiB), cupy-cuda13x 14.2.0, and the 70 Neoverse-V2 cores
+  of the same node for NumPy 2.4.6;
 - one GCD of an AMD MI250X (64 GiB), amd-cupy 13.5.1, ROCm 7.0.2;
 - a node with 2 × AMD EPYC 7763 (128 cores), NumPy 2.4.6 with its bundled OpenBLAS 0.3.31,
   which caps itself at 64 threads.
 
 [performance.md](performance.md) has the timings of the benchmark circuits.
 
-**Fusion width.** `compute_time_s` in seconds, rand28x50 on the GPUs and rand24x50 on
-the CPU, 1-qubit dense blocks by slices and wider ones by GEMM (the routing chosen below).
+**Fusion width and the in-place kernel.** `compute_time_s` in seconds, December 2026:
+rand28x50 on the GPUs and rand24x50 on the CPUs.
 
-| fusion width | GH200 | MI250X GCD | EPYC, 128 cores |
-|---|---|---|---|
-| 0 (none) | 7.64 | 20.8 | 89.2 |
-| 2 | 5.62 | 22.3 | 35.3 |
-| 3 | 2.05 | 8.96 | 19.2 |
-| 4 | 1.61 | 5.93 | 25.8 |
-| 5 | 1.01 | 4.31 | 21.2 |
-| 6 | **0.967** | 4.80 | 26.7 |
-| 7 | 0.986 | **3.39** | **17.8** |
+| fusion width | GH200 | MI250X GCD | Neoverse-V2, 70 cores | EPYC, 128 cores |
+|---|---|---|---|---|
+| 3 | **0.537** | 1.61 | – | – |
+| 4 | 0.612 | **1.60** | 0.763 | 3.29 |
+| 5 | 0.660 | 4.31 | **0.644** | 2.40 |
+| 6 | 0.971 | 4.80 | 0.662 | 2.14 |
+| 7 | 0.992 | 3.40 | 0.790 | **1.96** |
 
-Each GPU column is one job on one node. The CPU column pools three jobs on three nodes:
-widths 2 to 7 in the first, 3 to 7 again in the second (their medians of widths 4 and 5
-differ by 7 % between the two nodes), width 0 in the third. Widths above 7 were not
-measured.
+On a GPU a block of up to 5 qubits is one in-place pass (`_gpu_kernels.apply_in_place`),
+and a wider one a transpose-copy and a GEMM. The kernel's time grows with the block: on the
+GH200 at 30 qubits 5.5, 5.7, 6.2, 7.9 and 12.9 ms for 1 to 5 qubits, and 33.5 ms for 6,
+against 21.9 ms for the copy and the GEMM of 6. Hence the kernel up to 5 qubits there. On
+the MI250X the 5-qubit kernel is slower than the copy and the GEMM (rand28x50 at width 5:
+7.59 s by the kernel, 4.31 s by the GEMM), so ROCm devices take the kernel up to 4.
+With narrow blocks that cheap, CuPy's default width is 3: the best on the GH200 and within
+1 % of the best on the MI250X. At 20 qubits and below width 4 is faster by about a tenth
+(rand20x50 on the GH200: 8.7 ms against 9.8 ms), a few milliseconds per run.
 
-The rule: a backend's default is a width within 10 % of the best on every machine of that
-backend. CuPy takes 7: the best on the MI250X and 1.02 × the best on the GH200 (6). Neither
-neighbour qualifies: 5 is 1.27 × the MI250X's best, 6 is 1.42 ×. The choice holds for the
-sweep circuit only; the other benchmark circuits were not swept on the GPUs, and on the CPU
-the best width differs by circuit (below). The widths were chosen on circuits of the
-benchmark set (rand28x50 on the GPUs, rand24x50, qft24 and ghz28 on the CPU), which favours
-the defaults on those cells.
+On a CPU a block costs a GEMM and at most one transpose-copy whatever its width, so few,
+wide blocks win. When a copy is made, the next dense block's qubits go to the top bits in
+the same copy if the two blocks share none, and that block's product (`u @ x` on the top
+bits) needs no copy; narrower blocks pair up more often, which moved the best width down
+from 7. NumPy's default is 6, from five circuits swept on both CPU nodes (rand20x50,
+rand24x50, rand26x50, qft24, ghz28):
 
-NumPy takes 3, outside the 10 % rule: no width is within 10 % of the best on all three CPU
-circuits (the second job, one node, widths 3 to 7: rand24x50 19.1, 26.7, 22.0, 26.5, 17.5 s;
-qft24 2.74, 2.27, 2.57, 2.88, 2.24 s; ghz28 8.17, 6.36, 10.7, 5.61, 11.7 s), and the
-fallback rule, the smallest total over the three, picks 3 (30.0 s; 7 31.4, 6 35.0, 5 35.3,
-4 35.3). The CPU curve is not monotonic on any of them.
+- on the Neoverse node 6 is the best width or within 3 % of it (rand24x50 in the table;
+  rand26x50 2.75 s against 2.73 s at 5), and 7 is 14 to 23 % slower than the best on the
+  random circuits;
+- on the EPYC node 6 is the best width or within 9 % of it (rand24x50 in the table;
+  rand26x50 6.95 s against 6.58 s at 7), and 7 is as good overall: faster on the random
+  circuits, 11 % slower on ghz28.
 
-**Narrow dense blocks: slices or GEMM.** A micro-benchmark applies 128 gates on random
-targets to a 26-qubit (GPU) or 22-qubit (CPU) state both ways. The table gives the slice
-path's time over the GEMM path's, with the two times per gate; below 1 the slices are faster.
+Widths above 7 were not measured.
+
+The widths were chosen on circuits of the benchmark set, which favours the defaults on those
+cells. A cell the default does not suit: on the MI250X rand24x50 in double precision takes
+0.192 s at width 3 and 0.167 s at width 7.
+
+A GPU pass that applies two or three blocks on disjoint qubits to each group of amplitudes
+at once was tried and dropped: with 2^6 amplitudes in a thread it was slower than one pass
+per block on the GH200 (rand30x50 3.20 s against 2.25 s).
+
+**CPU threads.** NumPy runs a copy or an element-wise operation on one core. `StateBatch`
+cuts those passes into pieces for a thread pool (`_threads`), one thread per CPU of the
+process; the GEMMs stay on the BLAS's threads.
+
+*How many pieces.* A pass over fewer than 2^15 elements stays on the calling thread. From
+there the count is 4 at 2^15, 8 at 2^16 and doubles with every factor 4 in size, up to the
+thread count. The rule comes from a sweep of the random circuits with every pass cut into
+a fixed number of pieces, 1 to 256, at 15 to 27 qubits on the Neoverse node and 15 to 26
+on the EPYC node. Handing a piece to a thread has a fixed cost, so the fastest count grows
+about as the square root of the state's size: from 2 to 64 pieces between 15 and 24 qubits
+on the Neoverse node. The EPYC node's fastest count is two to four times that. The rule
+lies between the two and is within 11 % of the fastest count on each node at every size.
+
+*The BLAS and the pool.* A one-pass variant that also called the BLAS from the pool's
+threads was tried and dropped: with more calling threads than the OpenBLAS build's limit
+(64) it corrupted the heap on both CPU nodes.
+
+*OpenBLAS's spin.* OpenBLAS's threads spin for a while after a GEMM. On the Arm node they
+kept the pool's threads off the cores: rand26x50 took 6.7 s at width 7, and 3.6 s with
+`OPENBLAS_THREAD_TIMEOUT=8`, which the package therefore sets on Arm when it can
+(`qhubsim/__init__.py`). On the EPYC node the short spin was the slower setting (rand24x50
+at width 6: 4.83 s against 3.55 s), so x86 keeps OpenBLAS's default. These two
+comparisons predate the rule for the number of pieces.
+
+**Narrow dense blocks: slices or GEMM.** These figures are of the array operations alone,
+from November 2026, before the in-place kernel and the thread pool: a GPU now applies the
+narrow blocks by its kernel, and the CPU cuts the slices over its threads. A
+micro-benchmark applies 128 gates on random targets to a 26-qubit (GPU) or 22-qubit (CPU)
+state both ways. The table gives the slice path's time over the GEMM path's, with the two
+times per gate; below 1 the slices are faster.
 
 | gate | GH200 | MI250X GCD | EPYC (NumPy) |
 |---|---|---|---|
@@ -249,6 +310,9 @@ QhubSim-lite/
                            block diagonal / controlled / dense. Host-side, complex128.
     state.py               StateBatch: rows × 2^N array + the axis map; kernels as
                            methods taking xp
+    _gpu_kernels.py        the device kernels of the CuPy backend: a block of up to 5
+                           qubits in place, the rows' squared norms
+    _threads.py            the thread pool that runs NumPy's one-core passes in pieces
     sampling.py            two-level sampler (below)
     engine.py              run(circuit, options): plans the route, drives StateBatch
     dynamic.py             the dynamic routes: flat program, row groups, shot branching;
@@ -272,9 +336,10 @@ QhubSim-lite/
 ```
 
 Host-side code (parser, IR, gate matrices, fusion, planning, the tableau routes) always uses
-NumPy (complex128 for matrices); only `state.py`, `sampling.py` and `density.probabilities` are
-`xp`-generic, and matrices are cast to the run precision and moved with `xp.asarray` when
-applied.
+NumPy (complex128 for matrices); only `state.py`, `sampling.py` and `density.probabilities`
+are `xp`-generic, and matrices are cast to the run precision and moved with `xp.asarray`
+when applied. `state.py` alone calls `_gpu_kernels.py` (with CuPy as `xp`) and `_threads.py`
+(with NumPy).
 
 ### One execution model: a batch of rows
 
@@ -559,11 +624,12 @@ default.
 ## Testing
 
 All run with pytest, parametrised over the backends available (`numpy` always; `cupy`
-when importable and a device exists). Beyond pytest's exit status: with
-`QHUBSIM_REQUIRE_GPU=1` an unusable CuPy fails every CuPy case instead of skipping it
-(`conftest.py`), and the continuous-integration run of the whole suite fails when it ran
-fewer tests than the committed floor (`tests/test-floor`); assertion counts inside a test are
-not counted.
+when importable and a device exists), each also with its fast path forced on or off: the
+thread pool cutting small states, the device kernels switched off. Beyond pytest's exit
+status: with `QHUBSIM_REQUIRE_GPU=1` an unusable CuPy fails every CuPy case instead of
+skipping it (`conftest.py`), and the continuous-integration run of the whole suite fails
+when it ran fewer tests than the committed floor (`tests/test-floor`); assertion counts
+inside a test are not counted.
 [testing.md](testing.md) gives the commands and what continuous integration checks.
 
 1. **Unit:** lexer/parser IR shapes and every parse error; gate matrices and modifiers
@@ -604,8 +670,9 @@ not counted.
 The benchmarks time a fixed set of circuits on the three machines of "Thresholds", three
 repetitions in a row per cell, recording the in-code compute time and, from the harness's own
 clock, a fresh process. Every result records the revision it came from, and results of two
-revisions are never pooled. The measurements of November 2026 come from one revision. Their
-cells:
+revisions are never pooled. The measurements of November 2026 come from one revision, that
+of 0.0.1; the static state-vector cells were measured again in December 2026, on 0.0.1
+and on the current code. The November cells:
 
 - GPU, the GH200 and the MI250X: `rand` circuits at N = 12 to 32 (depth 50; to 31 on the
   MI250X), QFTs at N = 12 to 28, a GHZ on the state vector, a circuit of 3-qubit gates, two
@@ -631,8 +698,8 @@ limits.
   visible) and ran complex64 `tensordot` at N = 26, sliced in-place multiply, `cumsum`,
   `searchsorted`, `linalg.norm` and seeded `random`. If a later operation turns out missing
   in the fork, the fix is a guarded workaround inside the single `xp` path (e.g. doing that
-  step with other array calls), never a second kernel implementation and never a source
-  build.
+  step with other array calls), never a source build. The device kernel is the same source
+  on CUDA and ROCm, and a device on which it fails its check runs the array path.
 - **No performance floor.** The requirement is good algorithms and honestly reported
   measurements: a result that looks unreasonable is investigated and reported, not papered
   over.

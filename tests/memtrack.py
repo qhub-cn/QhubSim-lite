@@ -16,11 +16,13 @@ back included. On NumPy there is no pool: :func:`peak_bytes` around the run is t
 
 from __future__ import annotations
 
+import threading
 import tracemalloc
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+import numpy as np
 import pytest
 
 
@@ -30,6 +32,22 @@ def traced() -> Iterator[None]:
     with :func:`peak_bytes` takes it, so the arrays it makes before the measured call are
     traced too: an array made before tracing starts is not counted when it is freed, and a
     kernel that frees the state it replaces would seem to hold one state too many."""
+    from qhubsim import _threads
+
+    # Start the CPU backend's worker threads and run NumPy once on each before tracing: what
+    # a thread allocates on its first NumPy call is not a kernel's memory. The barrier holds
+    # every call until all have started, so each worker takes one.
+    count = _threads.thread_count()
+    barrier = threading.Barrier(count)
+
+    def warm(_: int) -> None:
+        a = np.ones((8, 8), dtype=np.complex64)
+        np.abs(a.T * a).sum(dtype=np.float64)
+        b = a.T.copy()
+        b += a * np.complex64(2)
+        barrier.wait(timeout=60)
+
+    _threads.run(warm, list(range(count)))
     started = not tracemalloc.is_tracing()
     if started:
         tracemalloc.start()

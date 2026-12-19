@@ -109,10 +109,10 @@ def test_require_gpu_fails_instead_of_skipping(pytester: pytest.Pytester,
             assert backend.name in ("numpy", "cupy")
     """)
     monkeypatch.setenv("QHUBSIM_REQUIRE_GPU", "0")
-    pytester.runpytest_subprocess().assert_outcomes(passed=1, skipped=1)
+    pytester.runpytest_subprocess().assert_outcomes(passed=2, skipped=2)
     monkeypatch.setenv("QHUBSIM_REQUIRE_GPU", "1")
     result = pytester.runpytest_subprocess()
-    result.assert_outcomes(passed=1, errors=1)
+    result.assert_outcomes(passed=2, errors=2)
     result.stdout.fnmatch_lines(["*QHUBSIM_REQUIRE_GPU=1 but the cupy backend is unusable*"])
 
 
@@ -175,7 +175,7 @@ def test_an_allocation_failure_in_a_kernel_is_a_resource_error(
                     "h q;\nccx q[0], q[1], q[2];\nc = measure q;\n")
     held: list[weakref.ref] = []
 
-    def failing(self, u, qubits):
+    def failing(self, u, qubits, upcoming=()):
         big = np.zeros(1 << 12)               # a local of the failed frame
         held.append(weakref.ref(big))
         raise _cupy_error("CUBLASError", _BLAS, "CUBLAS_STATUS_ALLOC_FAILED")
@@ -188,7 +188,7 @@ def test_an_allocation_failure_in_a_kernel_is_a_resource_error(
     assert type(info.value.__cause__).__name__ == "CUBLASError"
     assert len(held) == 1 and held[0]() is None    # the frames were cleared
 
-    def broken(self, u, qubits):
+    def broken(self, u, qubits, upcoming=()):
         raise _cupy_error("CUBLASError", _BLAS, "CUBLAS_STATUS_EXECUTION_FAILED")
 
     monkeypatch.setattr(StateBatch, "apply_dense", broken)
@@ -288,7 +288,7 @@ def test_a_host_allocation_failure_on_the_gpu_backend_names_the_host(
                          "state_vector route on the cupy backend on fake:0"),
                         (cupy_oom("device"), "the cupy backend on fake:0 ran out of memory "
                          "during the state_vector route")):
-        def failing(self, u, qubits, error=error):
+        def failing(self, u, qubits, upcoming=(), error=error):
             raise error
 
         monkeypatch.setattr(StateBatch, "apply_dense", failing)

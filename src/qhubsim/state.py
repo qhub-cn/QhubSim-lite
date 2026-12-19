@@ -2,8 +2,19 @@
 """StateBatch: a batch of state vectors and the kernels that apply gates to it.
 
 This is the one array code path of QhubSim-lite. Every method takes its array module from
-``backend.xp`` (NumPy or CuPy) and uses only operations both provide; host matrices (NumPy
-complex128) are cast to the state dtype and moved with ``xp.asarray``.
+``backend.xp`` (NumPy or CuPy) and is written with operations both provide; host matrices
+(NumPy complex128) are cast to the state dtype and moved with ``xp.asarray``. Each backend
+then runs the passes over the state its own way:
+
+* **NumPy** cuts every single-core pass (a transpose-copy, slice arithmetic, a broadcast
+  multiply, the squared norms) into disjoint pieces for the thread pool of
+  ``qhubsim._threads``; matrix products stay with the BLAS's threads. A dense apply writes
+  its transpose-copy and its product into a spare array of the state's size that the batch
+  keeps between applies (``_spare``), so a run of gates allocates nothing.
+* **CuPy** applies a matrix of up to ``_gpu_kernels.max_targets`` qubits (5 on CUDA, 4 on
+  ROCm) by one in-place device kernel on the bits the qubits are on (``_gpu_kernels``): no
+  transpose-copy, no temporary, no change of layout. Wider matrices, and every matrix
+  where the kernels cannot be compiled, go by the array operations described below.
 
 Layout
 ------
@@ -62,7 +73,8 @@ Kernels and their memory
    * - ``diagonal_probabilities``
      - a density matrix's diagonal, read through a view of its row.
 
-Each holds at most one state-sized temporary at a time. The three row-subset kernels above
+Each holds at most one state-sized temporary at a time (on NumPy the spare array is that
+temporary: a kernel that needs another releases it first). The three row-subset kernels above
 hold less: a pass takes at most a ``_GATHER_SHARE``-th of the rows (one row when there
 are fewer), so their temporaries come to at most half the state.
 
@@ -73,13 +85,16 @@ Probabilities are accumulated in float64 (``prob_one``, ``collapse``, ``measure`
 from __future__ import annotations
 
 import operator
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from itertools import pairwise
 from types import MappingProxyType
 from typing import Any
 
 import numpy as np
 
+from . import _gpu_kernels as _gk
+from . import _threads
 from .backend import Backend
 from .errors import UsageError, invariant
 
@@ -101,7 +116,7 @@ split by ``_matmul`` into products of at most this many rows. Read at call time,
 test can lower it."""
 
 
-def _matmul(xp: Any, x: Any, u: Any) -> Any:
+def _matmul(xp: Any, x: Any, u: Any, out: Any = None) -> Any:
     """``x @ u``, as products of at most ``_MAX_GEMM_ROWS`` rows each.
 
     Up to ``_MAX_GEMM_ROWS`` rows ``m`` it is one (batched) product. A taller one is split
@@ -113,14 +128,17 @@ def _matmul(xp: Any, x: Any, u: Any) -> Any:
         xp: The array module, ``numpy`` or ``cupy``.
         x: The left operand, C-contiguous, shape ``(m, d)`` or ``(rows, m, d)``.
         u: The right operand, shape ``(d, d')`` or ``(rows, d, d')``.
+        out: A C-contiguous array of the result's shape that does not overlap ``x``, to
+            write the product into; None for a new array.
 
     Returns:
-        A new array of shape ``x.shape[:-1] + (d',)``.
+        The product, of shape ``x.shape[:-1] + (d',)``: ``out`` when given.
     """
     m = x.shape[-2]
     if m <= _MAX_GEMM_ROWS:
-        return xp.matmul(x, u)
-    out = xp.empty((*x.shape[:-1], u.shape[-1]), dtype=x.dtype)
+        return xp.matmul(x, u) if out is None else xp.matmul(x, u, out=out)
+    if out is None:
+        out = xp.empty((*x.shape[:-1], u.shape[-1]), dtype=x.dtype)
     for lead in np.ndindex(*x.shape[:-2]):          # () once for a 2-D x
         ul = u[lead] if u.ndim > 2 else u
         for a in range(0, m, _MAX_GEMM_ROWS):
@@ -220,6 +238,54 @@ def _bottom_layout(n: int, targets: Sequence[int]) -> tuple[int, ...]:
             pos[q] = nxt
             nxt += 1
     return tuple(pos)
+
+
+def _paired_layout(n: int, bottom: Sequence[int], top: Sequence[int]) -> tuple[int, ...]:
+    """A layout with one block's qubits at the bottom and the next block's at the top.
+
+    ``bottom[i]`` goes to physical bit i and ``top[i]`` to bit ``n - len(top) + i``; every
+    other qubit lies between them in ascending logical order. One transpose-copy then
+    serves two matrix products: ``x @ u.T`` on the bottom bits and ``u @ x`` on the top ones.
+
+    Args:
+        n: The number of qubits.
+        bottom: Distinct logical qubits.
+        top: Distinct logical qubits, none of them in ``bottom``.
+
+    Returns:
+        ``pos``, with ``pos[q]`` the physical bit of logical qubit q.
+    """
+    pos = [-1] * n
+    for i, q in enumerate(bottom):
+        pos[q] = i
+    for i, q in enumerate(top):
+        pos[q] = n - len(top) + i
+    nxt = len(bottom)
+    for q in range(n):
+        if pos[q] < 0:
+            pos[q] = nxt
+            nxt += 1
+    return tuple(pos)
+
+
+def _reordered(m: np.ndarray, offsets: Sequence[int]) -> np.ndarray:
+    """A matrix with its index bits moved: bit i of ``m`` becomes bit ``offsets[i]``.
+
+    Args:
+        m: A ``(2^k, 2^k)`` matrix.
+        offsets: A permutation of ``range(k)``.
+
+    Returns:
+        The reordered matrix (``m`` itself when ``offsets`` is the identity).
+    """
+    k = len(offsets)
+    if all(o == i for i, o in enumerate(offsets)):
+        return m
+    perm = [0] * k
+    for i, o in enumerate(offsets):
+        perm[k - 1 - o] = k - 1 - i       # axis a of a (2,)*k index holds bit k - 1 - a
+    t = m.reshape((2,) * (2 * k)).transpose(perm + [k + p for p in perm])
+    return np.ascontiguousarray(t).reshape(1 << k, 1 << k)
 
 
 def _transpose_plan(src: Sequence[int], dst: Sequence[int]
@@ -348,6 +414,9 @@ class StateBatch:
         self.real_dtype = np.finfo(self.dtype).dtype
         self._pos: tuple[int, ...] = pos                 # logical qubit -> physical bit
         self._data = data
+        # NumPy only: the array the last transpose-copy or product left behind, kept as
+        # the destination of the next one (``_spare``); None on CuPy, whose pool does this
+        self._scratch: Any = None
 
     # ------------------------------------------------------------ properties
 
@@ -390,7 +459,8 @@ class StateBatch:
         bits = [self._pos[q] for q in qs]
         view, axis = self._split(bits)
         # one diagonal for every row: a leading axis of 1 broadcasts over the rows
-        view *= self.xp.asarray(self._row_diagonal(d.reshape(1, -1), bits, axis, view.ndim))
+        factor = self.xp.asarray(self._row_diagonal(d.reshape(1, -1), bits, axis, view.ndim))
+        self._for_pieces([view, factor], self._scale)
 
     def apply_controlled(self, u: np.ndarray, controls: Sequence[int], ctrl_state: int,
                          targets: Sequence[int]) -> None:
@@ -422,6 +492,12 @@ class StateBatch:
         if not 0 <= state < 1 << c:
             raise invariant(f"apply_controlled: ctrl_state {state} does not fit {c} controls")
         m = self._matrix(u, t, "apply_controlled")
+        if self._device_kernel(t, c + t) and np.count_nonzero(m - np.diag(np.diag(m))):
+            # one in-place pass over the controlled share; a diagonal one stays with the
+            # slices below, which scale only the slices whose factor is not 1
+            _gk.apply_in_place(self.xp, self._data, self.num_qubits, self._device_matrix(m),
+                               [self._pos[q] for q in ts], [self._pos[q] for q in cs], state)
+            return
         if c == 0 and t > _SLICE_MAX_TARGETS:
             self.apply_dense(m, ts)
             return
@@ -435,6 +511,7 @@ class StateBatch:
             self._combine_in_place(self._parts(view, axis, base, tbits), m)
             return
         # Wide target: GEMM on the controlled sub-block (a 2^-c share of the state).
+        self._scratch = None
         sub = view[tuple(base)]
         fixed = [axis[b] for b in cbits]
 
@@ -452,18 +529,34 @@ class StateBatch:
         src = [sub_axis(tbits[i]) for i in reversed(range(t))]   # last axis = matrix bit 0
         moved = self.xp.moveaxis(sub, src, list(range(sub.ndim - t, sub.ndim)))
         dim = 1 << t
+        if self.backend.name == "numpy":
+            x = np.empty(moved.shape, dtype=self.dtype)
+            self._copy(x, moved)
+            y = _matmul(np, x.reshape(moved.size // dim, dim), self._device_matrix(m.T))
+            del x
+            self._copy(moved, y.reshape(moved.shape))
+            return
         x = self.xp.ascontiguousarray(moved).reshape(moved.size // dim, dim)
         moved[...] = _matmul(self.xp, x, self._device_matrix(m.T)).reshape(moved.shape)
 
-    def apply_dense(self, u: np.ndarray, qubits: Sequence[int]) -> None:
+    def apply_dense(self, u: np.ndarray, qubits: Sequence[int],
+                    upcoming: Sequence[int] = ()) -> None:
         """Apply the dense ``u`` on ``qubits`` to every row: one GEMM.
 
         The target axes are moved to the bottom in matrix order (one transpose-copy, skipped
         when they are there already) and stay there: the axis map records it.
 
+        On NumPy the copy is also skipped when the targets are the k bottom bits or the k
+        top bits in any order: the matrix's index bits are reordered instead, and the top
+        bits take the product ``u @ x``. When a copy is made and ``upcoming`` names the
+        qubits of the next dense apply, those go to the top bits in the same copy, so that
+        apply needs none.
+
         Args:
             u: Shape ``(2^k, 2^k)``; index bit i is ``qubits[i]``.
             qubits: k >= 1 distinct logical qubits, any order.
+            upcoming: The qubits of the dense apply that follows, when the caller knows
+                them: a hint, used on NumPy when they share no qubit with ``qubits``.
 
         Raises:
             InternalError: ``qubits`` are not distinct qubits of the batch or are empty, or
@@ -472,6 +565,13 @@ class StateBatch:
         qs = self._qubits(qubits, "apply_dense", nonempty=True)
         k = len(qs)
         m = self._matrix(u, k, "apply_dense")
+        if self._device_kernel(k, k):
+            _gk.apply_in_place(self.xp, self._data, self.num_qubits, self._device_matrix(m),
+                               [self._pos[q] for q in qs])
+            return
+        if self.backend.name == "numpy":
+            self._dense_numpy(m, qs, upcoming)
+            return
         self._to_bottom(qs)
         x = self._data.reshape(self.rows << (self.num_qubits - k), 1 << k)
         self._data = _matmul(self.xp, x, self._device_matrix(m.T)).reshape(
@@ -505,6 +605,11 @@ class StateBatch:
         if m.shape != (rows, dim, dim):
             raise invariant(f"apply_per_row: operators of shape {m.shape}, expected "
                             f"{(rows, dim, dim)}")
+        if self._device_kernel(k, k):
+            _gk.apply_in_place(self.xp, self._data, self.num_qubits, self._device_matrix(m),
+                               [self._pos[q] for q in qs], per_row=True)
+            return
+        self._scratch = None
         new = None
         steps: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
         if not all(self._pos[q] == i for i, q in enumerate(qs)):
@@ -565,8 +670,10 @@ class StateBatch:
             full = np.ones((self.rows, dim), dtype=np.complex128)
             full[idx] = f
             view, axis = self._split(bits)
-            view *= xp.asarray(self._row_diagonal(full, bits, axis, view.ndim))
+            factor = xp.asarray(self._row_diagonal(full, bits, axis, view.ndim))
+            self._for_pieces([view, factor], self._scale)
             return
+        self._scratch = None
         step = max(1, self.rows // _GATHER_SHARE)
         for a in range(0, idx.size, step):
             part = xp.asarray(idx[a:a + step])
@@ -624,6 +731,7 @@ class StateBatch:
         if idx.size == 0:
             return
         xp = self.xp
+        self._scratch = None
         bits = [self._pos[q] for q in qs]
         step = max(1, self.rows // _GATHER_SHARE)
         if idx.size == self.rows:
@@ -633,7 +741,10 @@ class StateBatch:
             view, axis = self._split(bits)
             parts = self._parts(view, axis, [slice(None)] * view.ndim, bits)
             for a in range(0, self.rows, step):
-                self._permute_in_place([p[a:a + step] for p in parts], src, f[a:a + step])
+                fa = f[a:a + step]
+                self._for_pieces([p[a:a + step] for p in parts],
+                                 partial(self._permute_in_place, src=src, f=fa),
+                                 rows=False)
             return
         for a in range(0, idx.size, step):
             part = xp.asarray(idx[a:a + step])
@@ -700,14 +811,35 @@ class StateBatch:
             for i in range(k):
                 idx[axis[bits[i]]] = idx[axis[bits[k + i]]] = (c >> i) & 1
             parts.append(view[tuple(idx)])
-        t = parts[0].copy()
-        for part in parts[1:]:
-            t += part
-        t *= self.real_dtype.type(spread)
+        s = self.real_dtype.type(spread)
+        # NumPy: a factor in the state's dtype, so the in-place multiply needs no cast buffer
+        kp = (self.dtype if self.backend.name == "numpy" else self.real_dtype).type(keep)
+        t = self.xp.empty_like(parts[0])
+
+        def total(v: list[Any]) -> None:
+            """``t <- spread * Σ parts`` on one piece.
+
+            Args:
+                v: The piece of ``t``, then of every part.
+            """
+            v[0][...] = v[1]
+            for part in v[2:]:
+                v[0] += part
+            v[0] *= s
+
+        def spread_back(v: list[Any]) -> None:
+            """``part += t`` for every part, on one piece.
+
+            Args:
+                v: The piece of ``t``, then of every part.
+            """
+            for part in v[1:]:
+                part += v[0]
+
+        self._for_pieces([t, *parts], total)
         if keep != 1:
-            view *= self.real_dtype.type(keep)
-        for part in parts:
-            part += t
+            self._for_pieces([view], lambda v: self.xp.multiply(v[0], kp, out=v[0]))
+        self._for_pieces([t, *parts], spread_back)
         del t, parts
 
     # ------------------------------------------------------------ measure side
@@ -794,9 +926,16 @@ class StateBatch:
         zero: list[Any] = [slice(None)] * view.ndim
         one = list(zero)
         zero[axis[b]], one[axis[b]] = 0, 1
-        half = view[tuple(zero)]            # a view: the add writes the state
-        half += view[tuple(one)]
-        view[tuple(one)] = 0
+        def fold(v: list[Any]) -> None:
+            """Add the 1 half into the 0 half and clear it, on one piece.
+
+            Args:
+                v: The piece of the 0 half and of the 1 half, views of the state.
+            """
+            v[0] += v[1]
+            v[1][...] = 0
+
+        self._for_pieces([view[tuple(zero)], view[tuple(one)]], fold)
 
     def measure(self, qubits: Sequence[int], uniforms: np.ndarray) -> np.ndarray:
         """Measure ``qubits`` in every row, one shot per row, collapsing each row onto its outcome.
@@ -833,6 +972,7 @@ class StateBatch:
                             f"shape {u.shape}")
         out = np.empty((rows, m), dtype=np.uint8)
         every = np.arange(rows)
+        self._scratch = None
         for j, q in enumerate(qs):
             b = self._pos[q]
             view, axis = self._split([b])
@@ -872,6 +1012,7 @@ class StateBatch:
         kraus = np.asarray(ops, dtype=np.complex128)
         if kraus.ndim != 3 or kraus.shape[0] < 1 or kraus.shape[1:] != (dim, dim):
             raise invariant(f"norms_after: operators of shape {kraus.shape} for {k} qubits")
+        self._scratch = None
         kk = np.conj(np.swapaxes(kraus, 1, 2)) @ kraus           # K†K, (m, dim, dim)
         need = np.any(kk != 0, axis=0)
         xp = self.xp
@@ -912,6 +1053,7 @@ class StateBatch:
                                            or idx.max() >= self.rows)):
             raise invariant(f"take_rows: index must be 1-D integers in [0, {self.rows}), "
                             f"got {idx!r}")
+        self._scratch = None
         self._data = self.xp.take(self._data, self.xp.asarray(idx.astype(np.int64)), axis=0)
 
     def split_rows(self, index: np.ndarray) -> StateBatch:
@@ -942,6 +1084,7 @@ class StateBatch:
         rest = np.ones(rows, dtype=bool)
         rest[idx] = False
         xp = self.xp
+        self._scratch = None
         moved = self._like(xp.take(self._data, xp.asarray(idx.astype(np.int64)), axis=0))
         self._data = xp.take(self._data, xp.asarray(np.flatnonzero(rest)), axis=0)
         return moved
@@ -968,9 +1111,11 @@ class StateBatch:
                                 f"in {getattr(o, 'precision', '?')} precision cannot join "
                                 f"this one of {self.num_qubits} in {self.precision}"
                                 + (" (it is this batch)" if o is self else ""))
+        self._scratch = None
         parts = [self._data]
         for o in others:
             o._relayout(self._pos)
+            o._scratch = None
             parts.append(o._data)
         if len(parts) > 1:
             self._data = self.xp.concatenate(parts, axis=0)
@@ -988,8 +1133,24 @@ class StateBatch:
             InternalError: ``row`` is not in ``[0, rows)`` (``INTERNAL_INVARIANT``).
         """
         r = self._row(row)
-        p = self.xp.abs(self._data[r:r + 1])
-        p *= p
+        self._scratch = None
+        src = self._data[r:r + 1]
+        if self.backend.name == "numpy":
+            p = np.empty(src.shape, dtype=self.real_dtype)
+
+            def square(v: list[Any]) -> None:
+                """``|ψ|²`` of one piece.
+
+                Args:
+                    v: The piece of the output and of the amplitudes.
+                """
+                np.abs(v[1], out=v[0])
+                np.square(v[0], out=v[0])
+
+            self._for_pieces([p, src], square)
+        else:
+            p = self.xp.abs(src)
+            p *= p
         for shape, perm in _layout_steps(self._pos, tuple(range(self.num_qubits))):
             p = self._transposed(p, shape, perm)
         return p.reshape(1 << self.num_qubits)
@@ -1007,6 +1168,7 @@ class StateBatch:
             InternalError: ``row`` is not in ``[0, rows)`` (``INTERNAL_INVARIANT``).
         """
         r = self._row(row)
+        self._scratch = None
         psi = self._data[r:r + 1]
         steps = _layout_steps(self._pos, tuple(range(self.num_qubits)))
         for shape, perm in steps:
@@ -1051,6 +1213,7 @@ class StateBatch:
         if 2 * len(runs) > _MAX_RANK:
             self._relayout(tuple(range(self.num_qubits)))
             runs = self._diagonal_runs(n)
+        self._scratch = None
         # (lowest physical bit, length, run, side 0 ket / 1 bra), most significant first
         groups = sorted(((self._pos[q0 + side * n], length, i, side)
                          for i, (q0, length) in enumerate(runs) for side in (0, 1)),
@@ -1240,6 +1403,21 @@ class StateBatch:
             self._slot_write(parts[last], keep if keep is not None else parts[j0], f[:, last])
             del keep
 
+    def _device_kernel(self, targets: int, fixed: int) -> bool:
+        """Whether a gate of this size goes by the in-place device kernel (``_gpu_kernels``).
+
+        Args:
+            targets: The matrix's qubits.
+            fixed: Its controls plus its targets.
+
+        Returns:
+            ``True`` on CuPy for up to ``_gpu_kernels.max_targets`` targets and
+            ``_gpu_kernels.MAX_FIXED_BITS`` qubits in all, when the kernels work on the
+            device.
+        """
+        return (self.backend.name == "cupy" and 1 <= targets <= _gk.max_targets(self.xp)
+                and fixed <= _gk.MAX_FIXED_BITS and _gk.usable(self.xp))
+
     def _row(self, row: int) -> int:
         """``row`` as a Python int, checked to be a row of the batch.
 
@@ -1406,7 +1584,8 @@ class StateBatch:
         factor[np.arange(rows), outcomes] = 1 / np.sqrt(kept)
         shape = [1] * view.ndim
         shape[0], shape[axis[b]] = rows, 2
-        view *= self.xp.asarray(factor.astype(self.real_dtype).reshape(shape))
+        self._for_pieces([view, self.xp.asarray(factor.astype(self.real_dtype).reshape(shape))],
+                         self._scale)
 
     def _sq_sums(self, a: Any) -> Any:
         """Per-row ``Σ |a|²`` accumulated in float64.
@@ -1417,12 +1596,48 @@ class StateBatch:
         Returns:
             An ``xp`` float64 array of shape ``(a.shape[0],)``.
         """
+        if (self.backend.name == "cupy" and _gk.RAW_MAX_TARGETS > 0
+                and a.shape[0] >= _gk.NORMS_MIN_ROWS and _gk.usable(self.xp)):
+            return _gk.squared_norms(self.xp, a)
+        rows = a.shape[0]
+        if self.backend.name == "numpy" and a.ndim > 1:
+            ax = 1 + int(np.argmax(a.shape[1:]))
+            cuts = _threads.pieces(a.shape[ax], a.size)
+            if len(cuts) > 1:
+                lead = (slice(None),) * ax
+
+                def one(cut: tuple[int, int]) -> Any:
+                    """The rows' sums over one piece.
+
+                    Args:
+                        cut: The piece's range along the cut axis.
+
+                    Returns:
+                        Float64 ``(rows,)``.
+                    """
+                    idx = (*lead, slice(*cut))
+                    s = np.abs(a[idx])
+                    s *= s
+                    return s.reshape(rows, -1).sum(axis=1, dtype=np.float64)
+
+                return np.sum(_threads.run(one, cuts), axis=0)
         s = self.xp.abs(a)
         s *= s
-        return s.reshape(s.shape[0], int(np.prod(s.shape[1:]))).sum(axis=1,
-                                                                     dtype=self.xp.float64)
+        return s.reshape(rows, int(np.prod(s.shape[1:]))).sum(axis=1, dtype=self.xp.float64)
 
     def _combine_in_place(self, a: list[Any], u: np.ndarray) -> None:
+        """``a[j] <- Σ_i u[j, i] a[i]`` for disjoint views ``a`` of the state, in place.
+
+        On NumPy the views are cut into pieces that the thread pool combines side by side
+        (``_for_pieces``), each as ``_combine_piece`` describes.
+
+        Args:
+            a: The 2^t slice views of the state (``_parts``), overwritten.
+            u: The host ``2^t x 2^t`` matrix; slice i is index i.
+        """
+        self._for_pieces(a, lambda piece: self._combine_piece(piece, u))
+
+    def _combine_piece(self, a: list[Any], u: np.ndarray) -> None:
         """``a[j] <- Σ_i u[j, i] a[i]`` for disjoint views ``a`` of the state, in place.
 
         Zero entries are skipped. An output that reads only its own slice is a scale; of
@@ -1519,23 +1734,159 @@ class StateBatch:
             # Rebinding after each copy frees its source before the next one: the state
             # and one copy, never three arrays. The first of two steps ends in the logical
             # order (_layout_steps).
-            self._data = self._transposed(self._data, shape, perm)
+            if self.backend.name == "numpy":
+                # NumPy: copy into the spare array and keep the source as the next spare
+                old = self._data
+                self._data = self._transposed(old, shape, perm, self._spare())
+                self._scratch = old
+            else:
+                self._data = self._transposed(self._data, shape, perm)
             self._pos = tuple(new) if i == len(steps) - 1 else tuple(range(self.num_qubits))
 
-    def _transposed(self, a: Any, shape: tuple[int, ...], perm: tuple[int, ...]) -> Any:
+    def _transposed(self, a: Any, shape: tuple[int, ...], perm: tuple[int, ...],
+                    out: Any = None) -> Any:
         """A C-contiguous copy of ``a`` viewed as ``(lead,) + shape`` and transposed by ``perm``.
+
+        On NumPy the copy is cut along its leading axes into pieces that the thread pool
+        copies side by side.
 
         Args:
             a: An ``xp`` array of shape ``(lead, 2^N)``.
             shape: The view of each row (one step of ``_layout_steps``).
             perm: The permutation of the view's axes.
+            out: NumPy only: an array of ``a``'s shape and dtype, not overlapping it, to
+                copy into; None for a new array.
 
         Returns:
-            The transposed copy, reshaped to ``(lead, 2^N)``.
+            The transposed copy, reshaped to ``(lead, 2^N)``: ``out`` when given.
         """
         lead = a.shape[0]
         t = a.reshape((lead, *shape)).transpose((0, *(p + 1 for p in perm)))
-        return self.xp.ascontiguousarray(t).reshape(lead, 1 << self.num_qubits)
+        if self.backend.name != "numpy":
+            return self.xp.ascontiguousarray(t).reshape(lead, 1 << self.num_qubits)
+        if out is None:
+            out = np.empty(a.shape, dtype=a.dtype)
+        self._copy(out.reshape(t.shape), t)
+        return out
+
+    @staticmethod
+    def _copy(dst: Any, src: Any) -> None:
+        """``dst[...] = src`` for NumPy arrays of one shape, cut into pieces for the thread pool.
+
+        Args:
+            dst: The array written; it does not overlap ``src``.
+            src: The array read, of any strides.
+        """
+
+        def copy(idx: tuple[Any, ...]) -> None:
+            """Copy one piece.
+
+            Args:
+                idx: The piece's index prefix.
+            """
+            dst[idx] = src[idx]
+
+        _threads.run(copy, _threads.prefixes(src.shape, src.size))
+
+    def _dense_numpy(self, m: np.ndarray, qs: Sequence[int], upcoming: Sequence[int]) -> None:
+        """``apply_dense`` on NumPy: at most one transpose-copy, then one GEMM into the spare.
+
+        Args:
+            m: The checked ``(2^k, 2^k)`` complex128 matrix.
+            qs: The checked target qubits.
+            upcoming: ``apply_dense``'s hint.
+        """
+        n, k = self.num_qubits, len(qs)
+        bits = sorted(self._pos[q] for q in qs)
+        at_top = bits[0] == n - k and k < n
+        if bits[-1] != k - 1 and not at_top:
+            top: list[int] = []
+            try:
+                nxt = [operator.index(q) for q in upcoming]
+            except TypeError:
+                nxt = []
+            # a pair only while every later layout change stays one transpose within the
+            # rank limit: 2 (k + k') + 2 axes at most between two such layouts and the rows
+            if (nxt and not set(nxt) & set(qs) and len(set(nxt)) == len(nxt)
+                    and all(0 <= q < n for q in nxt) and k + len(nxt) < n
+                    and 2 * (k + len(nxt)) + 2 <= _MAX_RANK):
+                top = nxt
+            new = _paired_layout(n, qs, top)
+            plan = _transpose_plan(self._pos, new)
+            if top and plan is not None and len(plan[0]) + 1 > _MAX_RANK:
+                new = _bottom_layout(n, qs)
+            self._relayout(new)
+            at_top = False
+        base = n - k if at_top else 0
+        mm = _reordered(m, [self._pos[q] - base for q in qs])
+        out = self._spare()
+        dim, rest = 1 << k, 1 << (n - k)
+        if at_top:
+            np.matmul(self._device_matrix(mm), self._data.reshape(self.rows, dim, rest),
+                      out=out.reshape(self.rows, dim, rest))
+        else:
+            x = self._data.reshape(self.rows * rest, dim)
+            _matmul(np, x, self._device_matrix(mm.T), out.reshape(x.shape))
+        # the spare array now holds the state: no allocation per gate
+        self._data, self._scratch = out, self._data
+
+    def _spare(self) -> Any:
+        """Take the spare array of the state's shape and dtype (NumPy), allocating one if needed.
+
+        The caller owns the array returned and stores what it replaces as the next spare.
+
+        Returns:
+            An uninitialised array of ``_data``'s shape and dtype that does not overlap it.
+        """
+        spare, self._scratch = self._scratch, None
+        if spare is None or spare.shape != self._data.shape or spare.dtype != self._data.dtype:
+            spare = np.empty(self._data.shape, dtype=self._data.dtype)
+        return spare
+
+    def _scale(self, v: list[Any]) -> None:
+        """``v[0] *= v[1]`` in place: one piece of a broadcast multiply (``_for_pieces``).
+
+        Args:
+            v: The piece of the state's view, and the factor that broadcasts over it.
+        """
+        self.xp.multiply(v[0], v[1], out=v[0])
+
+    def _for_pieces(self, views: Sequence[Any], fn: Callable[[list[Any]], None],
+                    rows: bool = True) -> None:
+        """Run an in-place kernel on ``views``, on NumPy cut into pieces for the thread pool.
+
+        The views are cut alike along the longest axis of the first one; a view whose
+        length on that axis differs (a factor that broadcasts over it) is passed whole.
+        ``fn`` gets the pieces of every view and must write only them. On CuPy, and for
+        an array too small to split, it runs once on the views as given.
+
+        Args:
+            views: Arrays of one rank; the first is an array the kernel covers whole.
+            fn: The kernel on one piece of every view.
+            rows: Whether axis 0 (the rows) may be the axis that is cut; False when ``fn``
+                holds one value per row.
+        """
+        first = views[0]
+        if self.backend.name == "numpy" and first.ndim > (0 if rows else 1):
+            lo = 0 if rows else 1
+            ax = lo + int(np.argmax(first.shape[lo:]))
+            n = first.shape[ax]
+            cuts = _threads.pieces(n, first.size)
+            if len(cuts) > 1:
+                lead = (slice(None),) * ax
+
+                def one(cut: tuple[int, int]) -> None:
+                    """Run the kernel on one piece.
+
+                    Args:
+                        cut: The piece's range along the cut axis.
+                    """
+                    idx = (*lead, slice(*cut))
+                    fn([v[idx] if v.shape[ax] == n else v for v in views])
+
+                _threads.run(one, cuts)
+                return
+        fn(list(views))
 
 
 __all__ = ["PRECISIONS", "StateBatch"]

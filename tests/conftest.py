@@ -34,12 +34,26 @@ def _cupy_probe() -> tuple[object | None, str]:
         return None, str(exc)
 
 
-@pytest.fixture(params=["numpy", "cupy"])
+@pytest.fixture(params=["numpy", "numpy-pieces", "cupy", "cupy-arrays"])
 def backend(request: pytest.FixtureRequest) -> Backend:
-    """A :class:`qhubsim.backend.Backend`, once per array module."""
+    """A :class:`qhubsim.backend.Backend`, once per array module and code path.
+
+    ``numpy-pieces`` is the NumPy backend with the thread pool's size threshold lowered to
+    64 elements and at least four threads, so the small states of the tests go through the
+    pool's pieces as a large state does; a test that measures memory (``memtrack.traced``)
+    keeps the real threshold. ``cupy`` applies narrow gates with the in-place device kernels
+    (``qhubsim._gpu_kernels``); ``cupy-arrays`` is the same backend with those kernels
+    switched off, so every array test also covers the transpose-and-GEMM path on the GPU.
+    """
     from qhubsim.backend import get_backend
 
-    if request.param == "numpy":
+    if request.param.startswith("numpy"):
+        if request.param == "numpy-pieces" and "traced" not in request.fixturenames:
+            from qhubsim import _threads
+
+            monkeypatch = request.getfixturevalue("monkeypatch")
+            monkeypatch.setattr(_threads, "MIN_PARALLEL_ELEMENTS", 64)
+            monkeypatch.setattr(_threads, "_count", max(4, _threads.thread_count()))
         return get_backend("cpu")
     gpu, why = request.getfixturevalue("_cupy_probe")
     if gpu is None:
@@ -47,7 +61,18 @@ def backend(request: pytest.FixtureRequest) -> Backend:
             pytest.fail(f"{REQUIRE_GPU_ENV}=1 but the cupy backend is unusable: {why}",
                         pytrace=False)
         pytest.skip(f"cupy backend unusable: {why}")
+    if request.param == "cupy-arrays":
+        request.getfixturevalue("array_kernels")
     return gpu
+
+
+@pytest.fixture
+def array_kernels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Switch the in-place device kernels off for the test: a dense apply on CuPy then goes
+    by the transpose-copy and the GEMM, and permutes the layout, as it does on NumPy."""
+    from qhubsim import _gpu_kernels
+
+    monkeypatch.setattr(_gpu_kernels, "RAW_MAX_TARGETS", 0)
 
 
 @pytest.fixture

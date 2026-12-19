@@ -97,8 +97,8 @@ any device and does not fuse gates. The keys:
 | `metadata` | How the run executed (next table). |
 
 A circuit on a state-vector route records `statevector` as its `method`, its route as
-`dispatch_path` and the backend's fusion width, 3 on NumPy; on a GPU `engine` and `backend`
-read `cupy`, `device` names the GPU and `fusion_width` is 7.
+`dispatch_path` and the backend's fusion width, 6 on NumPy; on a GPU `engine` and `backend`
+read `cupy`, `device` names the GPU and `fusion_width` is 3.
 
 ### Metadata
 
@@ -196,7 +196,7 @@ for its state vector on the state-vector routes, Clifford or not.
 | `device` | `--device D` | `auto` | `auto`, `cpu`, `gpu` ([Backends](methods.md#backends)). |
 | `method` | `--method M` | `auto` | `statevector`: the state-vector routes, noise by trajectories. `density_matrix` (or `dm`): the exact density matrix of a static circuit, 4^N amplitudes; `trajectories` and `sampling_mode` do not apply, `fusion` (given or default) is at most 4. `stabilizer`: the stabilizer tableau, for a circuit whose gates are all Clifford and whose channels are all Pauli (a tableau per shot when it is dynamic); it runs on the CPU, `fusion`, `trajectories` and `sampling_mode` do not apply. `auto`: `stabilizer` where it applies (unless `return_statevector`), else `statevector` ([Methods and routes](methods.md#methods-and-routes)). |
 | `precision` | `--precision P` | `single` | `single` (complex64), `double` (complex128). |
-| `fusion` | `--fusion K` | `None`, auto: 3 on NumPy, 7 on CuPy | `0` or `1`: no fusion, each gate applied as written; 2 to 10: the widest fused block, in qubits. |
+| `fusion` | `--fusion K` | `None`, auto: 6 on NumPy, 3 on CuPy | `0` or `1`: no fusion, each gate applied as written; 2 to 10: the widest fused block, in qubits. |
 | `trajectories` | `--trajectories N` | `0`, auto: 1060 | 0 or more. Trajectories of a static noisy circuit in `average` mode on the state-vector routes; every other circuit and mode ignores it, as do the density matrix and the tableau (which `auto` takes for a Clifford circuit with Pauli noise: it draws the noise per shot) ([Trajectories](methods.md#trajectories-and-sampling-modes)). |
 | `sampling_mode` | `--sampling-mode M` | `average` | `average`, `per_trajectory`. How a static noisy circuit is sampled on the state-vector routes; every other circuit ignores it, as do the density matrix and the tableau. |
 | `return_statevector` | | `False` | `True`, `False` ([The state vector](#the-state-vector)). |
@@ -208,6 +208,20 @@ for its state vector on the state-vector routes, Clifford or not.
   (no abbreviations), and integers are decimal. An unknown flag or a positional argument is
   `E_USAGE_UNKNOWN_FLAG`; a flag without its value, or a missing `--input` or `--output`, is
   `E_USAGE_MISSING_FLAG`. `--help` prints the flags with their defaults.
+
+### CPU threads
+
+On the CPU the passes over the state run on a pool of threads, one per CPU the process may
+use. `QHUBSIM_NUM_THREADS` sets another number, from 1 (no pool) to 512. Matrix products are
+the BLAS library's and follow its own setting (`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`).
+
+On an Arm machine, when `qhubsim` is imported before NumPy, it sets
+`OPENBLAS_THREAD_TIMEOUT=8`, unless the variable is already set: OpenBLAS's threads
+otherwise keep spinning after each matrix product and take the cores from the pool that
+copies the state for the next gate. The command `qhubsim` imports in that order. A program
+that imports NumPy first can export the variable itself; without it a 26-qubit random
+circuit took twice as long on a 70-core Arm node. On x86 nothing is set: there the short
+spin was the slower setting.
 
 ### One circuit, many runs
 
@@ -242,8 +256,9 @@ for seed in range(3):
 - The counts do not depend on how many rows fit in memory at once (the tests check this on
   both backends). Every random decision is tied to its trajectory or outcome history and to
   its place in the circuit, not to the order in which rows are processed.
-- Bit-identical counts also need the same kind of machine and the same library versions:
-  another BLAS library or GPU model can change the last bits of the amplitudes and so, rarely,
+- Bit-identical counts also need the same kind of machine, the same library versions and,
+  on the CPU, the same number of threads: another BLAS library, GPU model or split of a sum
+  over the threads can change the last bits of an amplitude or a probability and so, rarely,
   a sample.
 
 ## Errors and exit codes

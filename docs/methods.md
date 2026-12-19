@@ -68,7 +68,7 @@ $ python -m qhubsim --input regs.qasm --output regs-dm.json --shots 100 --method
     "precision": "complex64",
     "method": "density_matrix",
     "dispatch_path": "density_matrix",
-    "fusion_width": 3,
+    "fusion_width": 4,
     "blocks": 1,
     "trajectories": 1,
     "noise_present": false,
@@ -361,7 +361,8 @@ measurements behind each threshold. In short:
   vector, bit q of the flat index being qubit q. A static noiseless circuit has one row; a
   noisy circuit has one row per trajectory; a dynamic circuit one per outcome history or per
   shot. All array code takes its array module (`numpy` or `cupy`) as a parameter, and
-  `backend.py` is the only module that imports CuPy, so the CPU and GPU run the same code.
+  `backend.py` is the only module that imports CuPy, so the CPU and GPU run the same code,
+  with one fast path each (below).
 - **Kernels chosen by the matrix.** Fusion classifies each block from its matrix. A diagonal
   block, of any width, is an in-place multiply. A controlled block updates only the slices of
   the state where its controls fire, in place. A dense block on k qubits moves its target axes
@@ -373,8 +374,18 @@ measurements behind each threshold. In short:
   Instead of moving them back, the state records which axis holds each qubit and resolves the
   map once, when probabilities or the state vector are read. A dense block costs one copy of
   the state instead of two.
+- **One pass per gate on a GPU.** A block of up to 5 qubits (4 on AMD GPUs) is applied by a
+  device kernel that reads each group of amplitudes, multiplies it by the block's matrix and
+  writes it back: no copy of the state and no temporary. CuPy compiles the kernel on first
+  use and keeps it in its kernel cache.
+- **Every core on a CPU.** NumPy copies and combines arrays on one core. The state is cut
+  into pieces that a pool of threads works on side by side, so those passes use the memory
+  bandwidth of the whole machine; the matrix products run on the BLAS library's threads.
+- **One copy for two blocks on a CPU.** When a block's qubits have to be moved, the same
+  copy moves the next block's qubits to the other end of the array, where its matrix product
+  needs no copy of its own.
 - **Fusion.** One greedy pass merges neighbouring gates into blocks while their qubits number
-  at most the fusion width (3 on NumPy and 7 on CuPy, chosen by measurement), and runs of
+  at most the fusion width (6 on NumPy and 3 on CuPy, chosen by measurement), and runs of
   diagonal gates into diagonal blocks of up to 10 qubits. A gate may join an earlier block when
   the blocks after it act on other qubits; it looks at most 32 blocks back. Measurements,
   resets, barriers, `if` statements and noisy gates are not crossed.

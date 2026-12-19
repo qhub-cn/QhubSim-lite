@@ -84,11 +84,14 @@ from .validate import validate
 
 _log = logging.getLogger(__name__)
 
-DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 3, "cupy": 7})
+DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 6, "cupy": 3})
 """Default fusion width in qubits for each backend.
 
-``fusion=None`` selects 3 on NumPy and 7 on CuPy. Density-matrix runs cap this
-width at ``DM_FUSION_CAP``; stabilizer routes do not fuse gates.
+``fusion=None`` selects 6 on NumPy and 3 on CuPy. On NumPy a block costs up to two passes
+over the state (a transpose-copy and a matrix product) whatever its width, so few, wide
+blocks are faster; on CuPy a block of up to 5 qubits is one in-place pass whose time grows with its
+width. Density-matrix runs cap this width at ``DM_FUSION_CAP``; stabilizer routes do not fuse
+gates.
 """
 
 DENSE_SLICE_MAX_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 1, "cupy": 1})
@@ -264,8 +267,8 @@ class RunOptions:
             the counts.
         precision: ``"single"`` (default) for complex64 amplitudes, or ``"double"``
             for complex128. Stabilizer routes do not store amplitudes.
-        fusion: Maximum fused block width in qubits. ``None`` (default) selects 3
-            on NumPy or 7 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set
+        fusion: Maximum fused block width in qubits. ``None`` (default) selects 6
+            on NumPy or 3 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set
             the cap. Density-matrix runs cap the selected width at 4. Stabilizer
             routes ignore it.
         trajectories: Nonnegative trajectory count for static noisy state-vector
@@ -735,10 +738,19 @@ def _apply_blocks(state: StateBatch, items: list[Block | Op]) -> int:
             ``if``), which a static noiseless circuit cannot hold.
     """
     slice_width = _slice_width(state.backend)
+    # for each item, the qubits of the next block that goes through the GEMM: the dense
+    # apply before it can then place them in its own transpose-copy
+    upcoming: list[tuple[int, ...]] = [()] * len(items)
+    nxt: tuple[int, ...] = ()
+    for i in range(len(items) - 1, -1, -1):
+        upcoming[i] = nxt
+        item = items[i]
+        if isinstance(item, Block) and item.kind == "dense" and len(item.qubits) > slice_width:
+            nxt = item.qubits
     blocks = 0
-    for item in items:
+    for item, ahead in zip(items, upcoming, strict=True):
         if isinstance(item, Block):
-            _apply_block(state, item, slice_width)
+            _apply_block(state, item, slice_width, ahead)
             blocks += 1
         elif not isinstance(item, (Barrier, Measure)):   # measures are sampled at the end
             raise invariant(f"state_vector route: unexpected {type(item).__name__} in a "
