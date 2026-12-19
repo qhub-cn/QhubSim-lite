@@ -129,3 +129,7 @@ ignore-init-method = true
 ignore-magic = true
 exclude = ["tests", "docs", ".github"]
 verbose = 1
+
+[tool.bandit]
+# B101: `assert` states internal invariants; errors a user can cause are raised as QhubSimError.
+skips = ["B101"]

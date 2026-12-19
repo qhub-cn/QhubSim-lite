@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405: reads the junit.xml this job wrote
 from collections import Counter
 from pathlib import Path
 
@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="the fewest tests that must be skipped for a GPU reason")
     args = ap.parse_args(argv)
 
-    cases = ET.parse(args.report).getroot().iter("testcase")
+    cases = ET.parse(args.report).getroot().iter("testcase")  # nosec B314
     outcome: Counter[str] = Counter()
     gpu_skips = 0
     other_skips: list[str] = []
