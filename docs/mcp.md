@@ -1,4 +1,4 @@
-# Using QhubSim-lite from an AI assistant
+# Use from an AI assistant
 
 QhubSim-lite includes a [Model Context Protocol](https://modelcontextprotocol.io) (MCP)
 server. Once a client such as Claude Code, Claude Desktop or Cursor knows about it, the
@@ -105,5 +105,3 @@ To watch the protocol itself, run the server under the MCP Inspector:
 ```bash
 npx @modelcontextprotocol/inspector qhubsim-mcp
 ```
-
-The API reference has the [full signatures](api/mcp.md).

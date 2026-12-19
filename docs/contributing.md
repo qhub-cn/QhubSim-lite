@@ -1,6 +1,7 @@
 # Contributing
 
-How to set up a working copy, the checks a change must pass, and the docstring style.
+How to set up a working copy, the checks a change must pass, the tests, and the docstring
+style.
 
 ## Set up
 
@@ -12,7 +13,7 @@ pip install -e ".[test,lint,docs]"
 
 ## Checks
 
-Continuous integration runs these on every push; run them before you push:
+Continuous integration runs these; run them before you push:
 
 ```bash
 ruff check .                  # lint and docstring style
@@ -22,8 +23,69 @@ pytest -m "not slow"          # the test suite; plain `pytest` adds the slow tes
 sphinx-build -W -b html docs docs/_build/html   # the documentation site, warnings as errors
 ```
 
-The configuration of each tool is in `pyproject.toml`. [Testing](testing.md) describes the
-suite; a GPU is not needed, and on a machine without one the CuPy cases are skipped.
+The configuration of each tool is in `pyproject.toml`. A change in behaviour comes with a
+test and an entry in `CHANGELOG.md`, in small commits whose subject line says what changed.
+
+## Tests
+
+Every array test runs on four backends: `numpy`, `numpy-pieces` (the thread pool cutting
+small states into pieces), `cupy`, and `cupy-arrays` (the device kernels switched off). The
+CuPy cases are skipped when CuPy cannot use a GPU.
+
+The suite holds unit tests of the parser, gates, channels, fusion, kernels and sampler,
+property tests on random circuits against a brute-force reference, statistical bounds, and
+cross-validation against recorded reference counts and Qiskit's state vectors.
+`tests/test_promises.py` has one test per documented statement that no other test covers.
+
+### Testing on a GPU
+
+On a machine with a GPU and CuPy:
+
+```bash
+QHUBSIM_REQUIRE_GPU=1 pytest
+```
+
+Every CuPy case then runs on the GPU, and a CuPy that cannot use it fails the run instead of
+skipping.
+
+### The examples in the documentation
+
+The README and the pages under `docs/` are Markdown (MyST) that also reads well on GitHub;
+`sphinx-build` turns them into the site, whose home page is the English README.
+`tests/test_readme_examples.py` runs every fenced example. The first line of a block says
+how:
+
+| Block | Marker | What the test does |
+|---|---|---|
+| `python` | `# doctest` | runs it on NumPy, and on CuPy where a GPU is usable |
+| `python` | `# doctest: any backend` | runs it on the backend `auto` picks and checks the printed output |
+| `qasm` | `// doctest` | parses it and runs 100 shots |
+| `qasm` | `// doctest: name.qasm` | also saves it under that name for the other examples; `(fails: E_CODE)` after the name means it must fail with that code |
+| `console` | none | runs each `$ python -m qhubsim` command on the CPU and compares the output and the exit status with the block |
+| `json` | none | compares it with the file the command before it wrote (`…` stands for a timing) |
+| any | `# not run`, `// not run` | skips it |
+
+A `python` or `qasm` block without a marker fails the test. `tests/test_docs.py` checks that
+every relative link names a file and a heading that exist, and that every file and section an
+error hint names exists.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, and once a
+week:
+
+- **lint:** `ruff check`, `mypy --strict` and `interrogate`;
+- **docs:** `sphinx-build -W`;
+- **tests:** the suite on NumPy, on Python 3.10 with NumPy 1.26 and on Python 3.11 to 3.13
+  with the newest NumPy; the slow tests run on the Python 3.13 job. The runners have no GPU,
+  and each job checks that the CuPy cases, and only they, were skipped
+  (`.github/scripts/check_junit.py`);
+- **package:** builds the sdist and the wheel, checks them, and runs the documentation and
+  command-line tests against the installed wheel.
+
+On a push to `main`, `pages.yml` builds the site and `selfhosted.yml` runs the whole suite
+on a maintainer's machine, on its GPU when it has one. `release.yml` runs on a tag
+`v<version>` and creates the GitHub release from the checked sdist and wheel.
 
 ## Docstrings
 
@@ -57,17 +119,5 @@ def expectation(state: Array, pauli: str) -> float:
 - `Raises:` lists every exception the function raises itself, with the condition.
 - A class documents its constructor arguments and its public fields under `Attributes:`.
 
-ruff enforces the sections (`D`, `D417`, `DOC201`, `DOC402`), and the
-[API reference](api/index.md) is built from them.
-
-## Documentation
-
-The pages under `docs/` are Markdown (MyST) that also reads well on GitHub; the
-`sphinx-build` command above builds the site into `docs/_build/html`. Every fenced
-`python`, `qasm`, `console` and `json` example is run by the test suite or marked `# not run` (`// not run` in OpenQASM):
-[Testing](testing.md#the-examples-in-the-documentation) gives the markers.
-
-## Commits
-
-Small commits with a subject line that says what changed. A change in behaviour comes with
-a test and an entry in `CHANGELOG.md`.
+ruff enforces the sections (`D`, `D417`, `DOC201`, `DOC402`), and the API reference of the
+site is built from them.

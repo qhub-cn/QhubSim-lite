@@ -3,7 +3,7 @@
 # pull request and every push to main.
 # GitHub's runners have no GPU: the suite's CuPy cases are skipped here, and each test job
 # checks that they were collected and skipped for that reason (.github/scripts/check_junit.py).
-# docs/testing.md, "Testing on a GPU", says how to run them.
+# docs/contributing.md, "Testing on a GPU", says how to run them.
 name: CI
 
 on:

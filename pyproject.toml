@@ -48,7 +48,7 @@ docs = [
 
 [project.urls]
 Homepage = "https://github.com/qhub-cn/QhubSim-lite"
-Documentation = "https://github.com/qhub-cn/QhubSim-lite/blob/main/docs/index.md"
+Documentation = "https://github.com/qhub-cn/QhubSim-lite/blob/main/README.en.md#documentation"
 Source = "https://github.com/qhub-cn/QhubSim-lite"
 Issues = "https://github.com/qhub-cn/QhubSim-lite/issues"
 Changelog = "https://github.com/qhub-cn/QhubSim-lite/blob/main/CHANGELOG.md"
