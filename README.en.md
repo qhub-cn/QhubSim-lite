@@ -81,6 +81,27 @@ In single precision, the state vector alone uses 2^N × 8 bytes: 8 GiB at 30 qub
 See the [options reference](docs/reference.md#options) for all options, including
 `return_statevector`, which is only available in Python.
 
+## Speed
+
+The state-vector simulator beside Qiskit Aer 0.17.2: random circuits of depth 50, 1000 shots,
+single precision on the left and double precision on the right. The vertical axis is the
+compute time on a logarithmic scale; lower is faster.
+
+<p>
+<img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer + cuStateVec, single and double precision" width="100%"><br>
+<img src="docs/_static/speed-gh200-cpu.svg" alt="NVIDIA GH200 CPU: compute time of QhubSim-lite and Qiskit Aer, single and double precision" width="100%"><br>
+<img src="docs/_static/speed-mi250x.svg" alt="AMD MI250X: compute time of QhubSim-lite and Qiskit Aer, single and double precision" width="100%">
+</p>
+
+- **GH200 GPU**: from 23 qubits on, 1.5 to 1.7 times as fast as Aer in both precisions; up to
+  20 qubits Aer is level or faster.
+- **GH200 CPU**: in single precision 1.1 to 1.3 times as fast from 22 qubits on; in double
+  precision level with Aer from 27 qubits on, and slower before.
+- **AMD MI250X**: from 22 qubits on, 2.2 to 3 times as fast in single precision and 1.3 to
+  1.5 times in double.
+
+[Performance](docs/performance.md) gives the environment, the circuits and the parameters.
+
 ## Documentation
 
 The documentation is in English:
@@ -92,7 +113,7 @@ The documentation is in English:
 | [Options, results and errors](docs/reference.md) | all options, result format, reproducibility, error codes |
 | [Simulation methods](docs/methods.md) | simulation methods, precision and memory |
 | [Use from an AI assistant (MCP)](docs/mcp.md) | using MCP to let an AI assistant write and run circuits, then read the results |
-| [Performance](docs/performance.md) | measured speed and maximum circuit sizes |
+| [Performance](docs/performance.md) | speed beside Qiskit Aer |
 | [Design notes](docs/design.md) | design choices and tradeoffs |
 | [Contributing](docs/contributing.md), [Testing](docs/testing.md) | checks before a commit, docstring style, the test suite |
 
