@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# Lint and typing, the test suite on NumPy, the documentation site and the packages, on every
-# pull request and every push to main.
+# Every pull request and every push to main, in three stages; a stage starts when the one
+# before it has passed:
+#   1. lint     ruff, mypy --strict, interrogate
+#   2. test     the suite on NumPy, Python 3.10 to 3.13
+#      docs     the site, warnings as errors
+#   3. package  the sdist and the wheel, built, checked and run (package.yml)
+# The last job, `CI`, passes only when every stage did: it is the one status to require.
 # GitHub's runners have no GPU: the suite's CuPy cases are skipped here, and each test job
 # checks that they were collected and skipped for that reason (.github/scripts/check_junit.py).
 # docs/contributing.md, "Testing on a GPU", says how to run them.
@@ -50,6 +55,7 @@ jobs:
         run: for f in .github/scripts/*.sh; do bash -n "$f"; done
 
   docs:
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -74,6 +80,7 @@ jobs:
 
   test:
     name: test (Python ${{ matrix.python }}, ${{ matrix.label }})
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -133,38 +140,19 @@ jobs:
         run: eval "python .github/scripts/check_junit.py junit.xml $CHECK_ARGS"
 
   package:
+    needs: [test, docs]
+    uses: ./.github/workflows/package.yml
+
+  ci:
+    name: CI
+    if: ${{ always() }}
+    needs: [lint, test, docs, package]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Build the sdist and the wheel
+      - name: Every stage passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          python -m pip install "build>=1.2" "twine>=6.1"
-          python -m build
-      - name: twine check
-        run: python -m twine check --strict dist/*
-      - name: What the sdist and the wheel hold
-        run: python .github/scripts/check_dist.py dist
-      - name: Install the wheel into a clean environment and run it
-        run: bash .github/scripts/wheel_smoke.sh dist/qhubsim_lite-*.whl "$RUNNER_TEMP/wheel-venv"
-      - name: The documentation's and the command line's tests against the installed wheel
-        run: |
-          V="$RUNNER_TEMP/wheel-venv"
-          "$V/bin/python" -m pip install "pytest>=7.4"
-          "$V/bin/python" -c 'import qhubsim, sys; print(qhubsim.__file__); sys.exit(not qhubsim.__file__.startswith(sys.argv[1]))' "$V/"
-          "$V/bin/python" -m pytest -ra -m "not slow" -p no:cacheprovider --junitxml=junit-wheel.xml \
-              tests/test_readme_examples.py tests/test_docs.py tests/test_cli.py
-          python .github/scripts/check_junit.py junit-wheel.xml
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
+          echo "lint, test, docs, package: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

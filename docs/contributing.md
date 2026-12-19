@@ -72,20 +72,32 @@ error hint names exists.
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`, and once a
-week:
+week, in three stages; a stage starts when the one before it has passed:
 
-- **lint:** `ruff check`, `mypy --strict` and `interrogate`;
-- **docs:** `sphinx-build -W`;
-- **tests:** the suite on NumPy, on Python 3.10 with NumPy 1.26 and on Python 3.11 to 3.13
-  with the newest NumPy; the slow tests run on the Python 3.13 job. The runners have no GPU,
-  and each job checks that the CuPy cases, and only they, were skipped
-  (`.github/scripts/check_junit.py`);
-- **package:** builds the sdist and the wheel, checks them, and runs the documentation and
-  command-line tests against the installed wheel.
+1. **lint:** `ruff check`, `mypy --strict` and `interrogate`.
+2. **test:** the suite on NumPy, on Python 3.10 with NumPy 1.26 and on Python 3.11 to 3.13
+   with the newest NumPy; the slow tests run on the Python 3.13 job. The runners have no
+   GPU, and each job checks that the CuPy cases, and only they, were skipped
+   (`.github/scripts/check_junit.py`). **docs:** `sphinx-build -W`.
+3. **package** (`package.yml`): builds the sdist and the wheel, checks what they hold, and
+   runs the documentation and command-line tests against the installed wheel.
 
-On a push to `main`, `pages.yml` builds the site and `selfhosted.yml` runs the whole suite
-on a maintainer's machine, on its GPU when it has one. `release.yml` runs on a tag
-`v<version>` and creates the GitHub release from the checked sdist and wheel.
+The job `CI` passes only when all three did. On a push to `main`, `pages.yml` builds the
+site and `selfhosted.yml` runs the whole suite on a maintainer's machine, on its GPU when it
+has one.
+
+## Releasing
+
+1. Set `__version__` in `src/qhubsim/__init__.py` and rename the `Unreleased` section of
+   `CHANGELOG.md` to that version.
+2. Run the workflow `Release` by hand on the branch: a dry run that checks the version and
+   the changelog entry and builds the packages.
+3. Merge, then push the tag `v<version>`.
+
+On the tag, `release.yml` checks that the tag names the version, builds and checks the
+packages as CI does, and creates the GitHub release with the sdist, the wheel, their SHA-256
+sums and the changelog entry. It also uploads both files to PyPI, by trusted publishing,
+once the repository variable `PYPI_PUBLISH` is `true`.
 
 ## Docstrings
 

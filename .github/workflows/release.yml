@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-# A release from a tag v<version>: check that the tag names qhubsim.__version__, build
-# the sdist and the wheel, check them and run the wheel, then create the GitHub release with
-# the two files, their SHA-256 sums and the version's CHANGELOG.md entry as the notes.
-# Run by hand (workflow_dispatch) on a branch it is a dry run: it checks v<version> against
-# the package and the changelog, builds and checks, and creates no release.
+# A release from a tag v<version>, in three stages:
+#   1. version   the tag names qhubsim.__version__, and CHANGELOG.md has that version's entry
+#   2. package   the sdist and the wheel, built, checked and run (package.yml, as in CI)
+#   3. github    the GitHub release: the two files, their SHA-256 sums, the changelog entry
+#      pypi      the two files on PyPI, by trusted publishing (no token or secret)
+# Run by hand (workflow_dispatch) it is a dry run: stages 1 and 2 only, on any branch.
+#
+# PyPI is off until the repository variable PYPI_PUBLISH is `true`. Before turning it on,
+# register this repository, the workflow file `release.yml` and the environment `pypi` as a
+# trusted publisher of the project `qhubsim-lite` on pypi.org.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      dry-run:
-        description: "Build and check only, create no release (a run on a branch never releases)"
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -23,14 +23,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  PYTHONUNBUFFERED: "1"
-
 jobs:
-  build:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -38,15 +34,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: The tag names the package version
         id: version
         run: |
-          version=$(python .github/scripts/release_info.py version)
+          version=$(python3 .github/scripts/release_info.py version)
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; else tag="v$version"; fi
           if [ "$tag" != "v$version" ]; then
               echo "::error::the tag $tag does not name qhubsim.__version__ $version (v$version)"
@@ -55,67 +46,72 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "release $tag of QhubSim-lite $version (ref $GITHUB_REF_TYPE $GITHUB_REF_NAME)"
-      - name: Build the sdist and the wheel
-        run: |
-          python -m pip install "build>=1.2" "twine>=6.1"
-          python -m build
-      - name: twine check
-        run: python -m twine check --strict dist/*
-      - name: What the sdist and the wheel hold
-        run: python .github/scripts/check_dist.py dist
-      - name: Install the wheel into a clean environment and run it
-        run: bash .github/scripts/wheel_smoke.sh dist/qhubsim_lite-*.whl "$RUNNER_TEMP/wheel-venv"
-      - name: Checksums and release notes
+      - name: The changelog has the version's entry
         env:
           VERSION: ${{ steps.version.outputs.version }}
+        run: python3 .github/scripts/release_info.py notes "$VERSION"
+
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+
+  github:
+    name: GitHub release
+    needs: [version, package]
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write                  # gh release create
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Checksums and release notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           (cd dist && sha256sum qhubsim_lite-* > SHA256SUMS)
-          cat dist/SHA256SUMS
-          mkdir -p notes
           {
-              python .github/scripts/release_info.py notes "$VERSION"
+              python3 .github/scripts/release_info.py notes "$VERSION"
               echo
               echo "SHA-256:"
               echo
               echo '```'
               cat dist/SHA256SUMS
               echo '```'
-          } > notes/release-notes.md
-          cat notes/release-notes.md
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: |
-            dist/
-            notes/
-          if-no-files-found: error
-          retention-days: 30
-
-  release:
-    needs: build
-    if: ${{ github.ref_type == 'tag' && !inputs.dry-run }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write                  # gh release create
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release
+          } > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
-          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "QhubSim-lite $VERSION" --notes-file notes/release-notes.md \
+              --title "QhubSim-lite $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
               dist/qhubsim_lite-"$VERSION".tar.gz \
               dist/qhubsim_lite-"$VERSION"-py3-none-any.whl \
               dist/SHA256SUMS
 
-  # Publishing to PyPI is not set up. To add it with trusted publishing (no token or secret):
-  # register this repository and this workflow file as a trusted publisher of the project on
-  # pypi.org, then add a job that needs `build`, runs only on a tag, uses an environment named
-  # `pypi` and `permissions: id-token: write`, downloads the `release` artifact and runs
-  # pypa/gh-action-pypi-publish (pinned by commit SHA) on the two files in dist/.
+  pypi:
+    name: PyPI
+    needs: [version, package]
+    if: ${{ github.ref_type == 'tag' && vars.PYPI_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/qhubsim-lite/${{ needs.version.outputs.version }}/
+    permissions:
+      id-token: write                  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

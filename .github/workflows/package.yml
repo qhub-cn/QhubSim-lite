@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Build the sdist and the wheel, check what they hold, install the wheel into a clean
+# environment and run the documentation's and the command line's tests against it. The two
+# files are left in the artifact `dist`. Called by ci.yml on every change and by release.yml
+# before anything is published, so a release ships exactly what CI checks.
+name: Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  build:
+    name: sdist and wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Build the sdist and the wheel
+        run: |
+          python -m pip install "build>=1.2" "twine>=6.1"
+          python -m build
+      - name: twine check
+        run: python -m twine check --strict dist/*
+      - name: What the sdist and the wheel hold
+        run: python .github/scripts/check_dist.py dist
+      - name: Install the wheel into a clean environment and run it
+        run: bash .github/scripts/wheel_smoke.sh dist/qhubsim_lite-*.whl "$RUNNER_TEMP/wheel-venv"
+      - name: The documentation's and the command line's tests against the installed wheel
+        run: |
+          V="$RUNNER_TEMP/wheel-venv"
+          "$V/bin/python" -m pip install "pytest>=7.4"
+          "$V/bin/python" -c 'import qhubsim, sys; print(qhubsim.__file__); sys.exit(not qhubsim.__file__.startswith(sys.argv[1]))' "$V/"
+          "$V/bin/python" -m pytest -ra -m "not slow" -p no:cacheprovider --junitxml=junit-wheel.xml \
+              tests/test_readme_examples.py tests/test_docs.py tests/test_cli.py
+          python .github/scripts/check_junit.py junit-wheel.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
