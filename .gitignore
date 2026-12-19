@@ -37,3 +37,23 @@ junit*.xml
 # Local settings and secrets
 .env
 .env.*
+
+# Coding assistants: their instructions, settings and session files stay local
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.claude/
+.codex/
+.gemini/
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.clinerules
+.roo/
+.continue/
+.aider*
+.github/copilot-instructions.md
+.mcp.json
