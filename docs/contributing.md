@@ -82,9 +82,10 @@ week, in three stages; a stage starts when the one before it has passed:
 3. **package** (`package.yml`): builds the sdist and the wheel, checks what they hold, and
    runs the documentation and command-line tests against the installed wheel.
 
-The job `CI` passes only when all three did. On a push to `main`, `pages.yml` builds the
-site and `selfhosted.yml` runs the whole suite on a maintainer's machine, on its GPU when it
-has one.
+The job `CI` passes only when all three did. On a push to `main`, `pages.yml` builds and
+publishes the site. `security.yml` scans the dependencies and the code every day.
+`selfhosted.yml`, started by hand, runs the whole suite on a maintainer's machine, on its GPU
+when it has one.
 
 ## Releasing
 

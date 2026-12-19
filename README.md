@@ -1,6 +1,9 @@
 # QhubSim-lite：中科量枢高性能本地模拟器
 
 [![CI](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/ci.yml)
+[![Security](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/security.yml)
+[![Docs](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/pages.yml/badge.svg?branch=main)](https://qhub-cn.github.io/QhubSim-lite/)
+[![Release](https://img.shields.io/github/v/release/qhub-cn/QhubSim-lite)](https://github.com/qhub-cn/QhubSim-lite/releases)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/pyproject.toml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/LICENSE)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)

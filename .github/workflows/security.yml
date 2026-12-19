@@ -3,7 +3,8 @@
 #   dependencies  pip-audit: known vulnerabilities in what the package installs, with the
 #                 `mcp` extra, against the PyPI advisory database
 #   code          bandit: insecure constructs in src/ (configured in pyproject.toml)
-# Both run inside the job and need no service, so they work on a private repository.
+#   codeql        GitHub's code scanning of the Python code and of these workflows; its
+#                 findings appear under Security > Code scanning
 name: Security
 
 on:
@@ -60,3 +61,27 @@ jobs:
         run: |
           python -m pip install "bandit>=1.8"
           bandit -c pyproject.toml -r src .github/scripts
+
+  codeql:
+    name: codeql (${{ matrix.language }})
+    if: ${{ !github.event.repository.private }}   # code scanning needs a public repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write           # upload the findings
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
