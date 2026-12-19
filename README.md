@@ -70,7 +70,7 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 
 ## 速度
 
-下面三张图是态矢量模拟和 Qiskit Aer 0.17.2 的对比：10 到 33 个量子比特的随机线路（深度 50），单精度，1000 次采样。上半部分是计算时间，下半部分是 Aer 的时间除以 QhubSim-lite 的时间，高于 1× 表示 QhubSim-lite 更快。
+下面三张图是态矢量模拟和 Qiskit Aer 0.17.2 的对比：10 到 33 个量子比特的随机线路（深度 50），单精度，1000 次采样。纵轴是计算时间，对数坐标，越低越快。
 
 <p>
 <img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU：QhubSim-lite、Qiskit Aer、Qiskit Aer + cuStateVec 的计算时间" width="640"><br>

@@ -84,8 +84,8 @@ See the [options reference](docs/reference.md#options) for all options, includin
 ## Speed
 
 The three figures set the state-vector route beside Qiskit Aer 0.17.2: random circuits of
-depth 50 on 10 to 33 qubits, single precision, 1000 shots. The upper panel is the compute
-time, the lower one Aer's time divided by QhubSim-lite's; above 1× QhubSim-lite is faster.
+depth 50 on 10 to 33 qubits, single precision, 1000 shots. The vertical axis is the compute
+time on a logarithmic scale; lower is faster.
 
 <p>
 <img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer + cuStateVec" width="640"><br>
