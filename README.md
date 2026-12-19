@@ -1,5 +1,11 @@
 # QhubSim-lite：中科量枢高性能本地模拟器
 
+[![CI](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/ci.yml)
+[![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![mypy: strict](https://img.shields.io/badge/mypy-strict-blue)](https://mypy-lang.org)
+
 **简体中文** | [English](README.en.md)
 
 QhubSim-lite 是用纯 Python 编写的量子线路模拟器，支持 OpenQASM 3 子集、噪声和中途测量。CPU 后端使用 NumPy，单块 NVIDIA 或 AMD GPU 后端使用 CuPy。
