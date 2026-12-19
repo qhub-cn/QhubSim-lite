@@ -70,19 +70,19 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 
 ## 速度
 
-下面三张图是态矢量模拟和 Qiskit Aer 0.17.2 的对比：10 到 33 个量子比特的随机线路（深度 50），单精度，1000 次采样。纵轴是计算时间，对数坐标，越低越快。
+态矢量模拟和 Qiskit Aer 0.17.2 的对比：深度 50 的随机线路，1000 次采样，左边单精度，右边双精度。纵轴是计算时间（对数坐标），越低越快。
 
 <p>
-<img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU：QhubSim-lite、Qiskit Aer、Qiskit Aer + cuStateVec 的计算时间" width="640"><br>
-<img src="docs/_static/speed-gh200-cpu.svg" alt="NVIDIA GH200 CPU：QhubSim-lite 与 Qiskit Aer 的计算时间" width="640"><br>
-<img src="docs/_static/speed-mi250x.svg" alt="AMD MI250X：QhubSim-lite 与 Qiskit Aer 的计算时间" width="640">
+<img src="docs/_static/speed-gh200-gpu.svg" alt="NVIDIA GH200 GPU：QhubSim-lite、Qiskit Aer、Qiskit Aer + cuStateVec 的计算时间，单精度和双精度" width="100%"><br>
+<img src="docs/_static/speed-gh200-cpu.svg" alt="NVIDIA GH200 CPU：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度" width="100%"><br>
+<img src="docs/_static/speed-mi250x.svg" alt="AMD MI250X：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度" width="100%">
 </p>
 
-- **GH200 GPU**：23 到 32 个量子比特时，比 Aer 快 1.5 到 1.7 倍，比开启 cuStateVec 的 Aer 快约 1.5 倍；14 个量子比特以下 Aer 快约一倍。
-- **GH200 CPU**（70 核）：22 个量子比特起快 1.1 到 1.3 倍；15 到 20 个量子比特时 Aer 更快，最多快 1.8 倍。
-- **AMD MI250X**：22 个量子比特起快 2.2 到 3 倍；19 个量子比特以下 Aer 多数时候更快。
+- **GH200 GPU**：23 个量子比特起，两种精度下都比 Aer 快 1.5 到 1.7 倍；20 个量子比特以下 Aer 持平或更快。
+- **GH200 CPU**：单精度 22 个量子比特起快 1.1 到 1.3 倍；双精度 27 个量子比特起与 Aer 持平，之前 Aer 更快。
+- **AMD MI250X**：22 个量子比特起，单精度快 2.2 到 3 倍，双精度快 1.3 到 1.5 倍。
 
-两个模拟器在同一个作业、同一个节点上运行同一份 OpenQASM 3 文件，Aer 不经过 `transpile`。测量方法和各图的细节见 [Performance](docs/performance.md#against-qiskit-aer)。
+实验环境、线路和参数见 [Performance](docs/performance.md)。
 
 ## 文档
 
@@ -95,7 +95,7 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 | [Options, results and errors](docs/reference.md) | 全部选项、结果格式、可复现性、错误码 |
 | [Simulation methods](docs/methods.md) | 模拟方法、精度与内存 |
 | [Use from an AI assistant (MCP)](docs/mcp.md) | 通过 MCP 让 AI 助手编写和运行线路、读取结果 |
-| [Performance](docs/performance.md) | 实测速度与最大线路规模 |
+| [Performance](docs/performance.md) | 与 Qiskit Aer 的速度对比 |
 | [Design notes](docs/design.md) | 设计思路和取舍 |
 | [Contributing](docs/contributing.md)、[Testing](docs/testing.md) | 提交前的检查、文档字符串规范、测试 |
 
