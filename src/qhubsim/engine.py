@@ -3,11 +3,13 @@
 
 ``run`` does, in order:
 
-1. ``check_options`` on the ``RunOptions`` (``UsageError`` for a bad value);
+1. ``check_options`` on the ``RunOptions`` and the check of a device name (``UsageError``
+   for a bad value);
 2. ``qhubsim.validate.validate`` on the circuit (a counts run needs a
    measurement; a state-vector-only run does not);
 3. ``_plan_route``: the route ``RunOptions.method`` and the circuit take, recorded as
-   ``metadata.dispatch_path``;
+   ``metadata.dispatch_path``; a ``return_statevector`` request is refused on every route
+   but ``state_vector`` (``EngineError``);
 4. the backend, when ``run`` was given a device name: the host for a route that runs there
    (``HOST_ROUTES``), so a GPU is never started for it, else ``get_backend(device)``;
 5. the resource guard: the state's bytes against the backend's free memory, before
@@ -89,16 +91,17 @@ DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 6, "cupy": 
 
 ``fusion=None`` selects 6 on NumPy and 3 on CuPy. On NumPy a block costs up to two passes
 over the state (a transpose-copy and a matrix product) whatever its width, so few, wide
-blocks are faster; on CuPy a block of up to 5 qubits is one in-place pass whose time grows with its
-width. Density-matrix runs cap this width at ``DM_FUSION_CAP``; stabilizer routes do not fuse
-gates.
+blocks are faster; on CuPy a block of up to 5 qubits (4 on a ROCm device) is one in-place
+pass whose time grows with its width. Density-matrix runs cap this width at
+``qhubsim.density.DM_FUSION_CAP``; stabilizer routes do not fuse gates.
 """
 
 DENSE_SLICE_MAX_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 1, "cupy": 1})
-"""Largest dense block width applied through target slices, by backend.
+"""Largest dense block width, in qubits, applied through target slices, by backend.
 
-Both backends use slices for one-qubit blocks and ``StateBatch.apply_dense``
-for wider blocks. The values are widths in qubits.
+The value is 1 for ``"numpy"`` and ``"cupy"``: a one-qubit dense block goes through
+``StateBatch.apply_controlled`` with no controls, a wider one through
+``StateBatch.apply_dense``.
 """
 
 MAX_SHOTS = 10_000_000
@@ -114,7 +117,7 @@ MAX_SEED = (1 << 64) - 1
 """
 
 SAMPLING_MODES = ("average", "per_trajectory")
-"""Accepted sampling modes: ``"average"`` and ``"per_trajectory"``.
+"""Accepted values of ``RunOptions.sampling_mode``, ``"average"`` and ``"per_trajectory"``.
 
 Only static noisy state-vector runs use this choice.
 """
@@ -124,7 +127,8 @@ METHODS: Mapping[str, str] = MappingProxyType({
     "dm": "density_matrix", "stabilizer": "stabilizer"})
 """Accepted method names mapped to their canonical names.
 
-``"dm"`` is an alias for ``"density_matrix"``. ``check_options`` ignores case
+``"auto"``, ``"statevector"``, ``"density_matrix"`` and ``"stabilizer"`` map to
+themselves; ``"dm"`` is an alias for ``"density_matrix"``. ``check_options`` ignores case
 and surrounding whitespace before resolving the name.
 """
 
@@ -132,7 +136,10 @@ ROUTES = ("state_vector", "batched_trajectory", "shot_branching", "batched_traje
           "density_matrix", "stabilizer", "stabilizer_dynamic")
 """Route names recorded in ``metadata["dispatch_path"]``.
 
-The planner selects one route according to the method and circuit.
+``state_vector``, ``batched_trajectory``, ``shot_branching``,
+``batched_trajectory_dynamic``, ``density_matrix``, ``stabilizer`` and
+``stabilizer_dynamic``. A run takes one of them, by its method and circuit (module
+docstring).
 """
 
 ROUTE_METHOD: Mapping[str, str] = MappingProxyType({
@@ -142,15 +149,16 @@ ROUTE_METHOD: Mapping[str, str] = MappingProxyType({
     "stabilizer_dynamic": "stabilizer"})
 """Map each execution route to its simulation method.
 
-Used for ``metadata["method"]``, which records the resolved method when
-``"auto"`` was requested.
+``density_matrix`` maps to ``"density_matrix"``, ``stabilizer`` and ``stabilizer_dynamic``
+to ``"stabilizer"``, and the four other routes to ``"statevector"``. Used for
+``metadata["method"]``, which so records the method ``"auto"`` resolved to.
 """
 
 HOST_ROUTES = ("stabilizer", "stabilizer_dynamic")
-"""Stabilizer routes that always execute on the CPU with NumPy.
+"""The routes ``stabilizer`` and ``stabilizer_dynamic``, which always run on the CPU with NumPy.
 
-Metadata records ``backend="numpy"`` and ``device="cpu"``. An explicit GPU
-request is preserved as ``requested_device``.
+Metadata records ``backend="numpy"`` and ``device="cpu"``. A GPU request (the device
+``"gpu"`` or a CuPy backend) is kept as ``metadata["requested_device"]``.
 """
 
 AUTO_TRAJECTORIES = 1060
@@ -182,12 +190,12 @@ to force chunking."""
 class RouteMemory(NamedTuple):
     """What the resource guard assumes a route holds per row.
 
-    ``factor`` row states, which are ``counts``. ``_row_bytes`` multiplies by the factor
-    in integers, so no qubit count overflows a float.
+    The guard's estimate for a row is ``factor`` times the bytes of the row's state,
+    computed in exact integer arithmetic and rounded up.
 
     Attributes:
-        factor: Row states held per row, an int or a ``fractions.Fraction`` (a float
-            is read exactly, as a Fraction).
+        factor: Row states held per row. A ``fractions.Fraction`` gives a non-integer
+            factor exactly.
         counts: What those states are, in the words the guard's message gives.
     """
 
@@ -284,8 +292,8 @@ class RunOptions:
         method: ``"auto"`` (default) uses a stabilizer route for supported Clifford
             circuits with only Pauli noise, unless ``return_statevector`` is true;
             otherwise it uses a state-vector route. ``"statevector"`` samples noise through
-            trajectories. ``"density_matrix"`` (alias ``"dm"``) evolves static
-            circuits exactly and limits non-depolarizing channels to 3 qubits.
+            trajectories. ``"density_matrix"`` (alias ``"dm"``) evolves a static
+            circuit's density matrix exactly, using ``4**N`` entries.
             ``"stabilizer"`` accepts one- and two-qubit Clifford gate matrices and
             Pauli noise. Wider gate matrices must be exactly a phase times the identity.
             State-vector and stabilizer methods accept static and dynamic circuits.
@@ -375,8 +383,9 @@ def _choice_option(value: Any, name: str, choices: tuple[str, ...] | Mapping[str
 def check_options(options: RunOptions) -> RunOptions:
     """Check every field of ``options``; return a copy with plain Python ints.
 
-    ``precision``, ``sampling_mode`` and ``method`` come back lower case and stripped, and
-    ``method`` as the name its alias stands for (``METHODS``).
+    ``precision``, ``sampling_mode`` and ``method`` come back lower case and stripped,
+    ``method`` as the name its alias stands for (``METHODS``), and ``return_statevector``
+    as a ``bool``. The ranges are those ``RunOptions`` documents.
 
     Args:
         options: The options to check.
@@ -385,9 +394,9 @@ def check_options(options: RunOptions) -> RunOptions:
         A new ``RunOptions``; ``options`` is not changed.
 
     Raises:
-        UsageError: ``USAGE_BAD_VALUE`` when ``options`` is not a ``RunOptions``, or
-            naming the first bad field and its value (an integer field given a bool, float
-            or str is bad).
+        UsageError: ``USAGE_BAD_VALUE`` when ``options`` is not a ``RunOptions``, or for a
+            bad field, which the message names with its value. An integer field given a
+            bool, float or str is bad, as is a ``return_statevector`` that is not a bool.
     """
     if not isinstance(options, RunOptions):
         raise UsageError("USAGE_BAD_VALUE",
@@ -1236,7 +1245,8 @@ def run(circuit: Circuit, options: RunOptions, backend: Backend | str) -> Result
         UsageError: ``USAGE_BAD_VALUE`` for invalid argument types, options or
             device choices.
         CircuitError: The circuit fails ``qhubsim.validate.validate``, including
-            ``CIRCUIT_NOISE`` for invalid noise widths.
+            ``CIRCUIT_EMPTY`` for a counts run without classical bits or measurements
+            and ``CIRCUIT_NOISE`` for invalid noise widths.
         EngineError: ``ENGINE_FEATURE_UNSUPPORTED`` for an unsupported state-vector
             request, a dynamic density-matrix circuit, or a stabilizer circuit
             with unsupported gates or non-Pauli noise. ``ENGINE_NOT_BUILT`` if the

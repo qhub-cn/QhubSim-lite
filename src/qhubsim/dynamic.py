@@ -51,9 +51,10 @@ processed, so the counts do not depend on the chunk size, the merges or the repl
 Shot branching: a row's key folds its outcome history into the seed; at a measurement a row
 of n > 1 shots splits them with ``binomial(n, p1)`` from a generator seeded by (key,
 measurement number), a row of one shot compares p1 with a uniform hashed from the same, and
-a final row samples its terminal reads with a sampler seed hashed from its key. Trajectories:
-row t's key is its trajectory number; channel occurrence c, measurement m and the final
-reads draw uniforms hashed from (key, c), (key, m) and (key, j). Measurements and channel
+a final row of several shots samples its terminal reads with a sampler seed hashed from its
+key (one of a single shot as a trajectory does). Trajectories: row t's key is hashed from the
+seed and its trajectory number; channel occurrence c, measurement m and the final read j
+draw uniforms hashed from (key, c), (key, m) and (key, j). Measurements and channel
 occurrences are numbered on the program, which fusion does not change.
 """
 
@@ -84,20 +85,20 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 CERTAIN: dict[str, float] = {"single": 1e-6, "double": 1e-12}
-"""On the noiseless ``shot_branching`` route, a measured qubit's p(1) within this of 0 or 1
-(per precision) is taken as exactly 0 or 1, so the row neither splits nor is collapsed onto
-an outcome carrying only rounding.
+"""The ``shot_branching`` route's snap threshold on a measured qubit's p(1), per precision.
 
-p(1) is the row's weight where the qubit reads 1 over its total weight (both summed in
-float64, so the drift of the row's norm cancels). A qubit that is certain in exact
-arithmetic picks up weight on its other value only from rounding. By a rough estimate, not a
-bound, each fused block of k <= 10 qubits adds about 2^k ε² to it (ε the unit roundoff of the
-amplitudes, 6e-8 in single, 1.1e-16 in double), 3.7e-12 for the widest block in single, so
-1e-6 leaves room for some 10^5 such blocks and 1e-12 in double for vastly more. Collapsing a
-row onto weight that is only rounding would renormalise noise into a state. The cost: on that
-route an outcome of real probability below the threshold is never drawn at a mid-circuit
-measurement or reset (terminal reads are sampled from |ψ|² without it). The noisy
-``batched_trajectory_dynamic`` route does not snap: each row draws its outcome by its p(1)."""
+1e-6 for ``"single"``, 1e-12 for ``"double"``. A p(1) within the threshold of 0 or 1 is taken
+as exactly 0 or 1, so the row neither splits nor collapses onto an outcome whose weight is
+only rounding, which would renormalise noise into a state. p(1) is the row's weight where
+the qubit reads 1 over its total weight, both summed in float64.
+
+By a rough estimate, not a bound, each fused block of k <= 10 qubits adds about 2^k ε² of
+rounding weight (ε the amplitudes' unit roundoff, 6e-8 in single, 1.1e-16 in double): 3.7e-12
+for the widest block in single, so 1e-6 leaves room for some 10^5 such blocks.
+
+The cost is that an outcome of real probability below the threshold is never drawn at a
+mid-circuit measurement or reset; terminal reads are sampled from |ψ|² without the snap. The
+noisy ``batched_trajectory_dynamic`` route does not snap."""
 
 _TAG_PATH, _TAG_SPLIT, _TAG_MEASURE, _TAG_NOISE, _TAG_FINAL, _TAG_SEED, _TAG_TRAJECTORY = \
     range(1, 8)
@@ -1030,8 +1031,12 @@ def run_shot_branching(circuit: Circuit, opts: RunOptions, backend: Backend, wid
         slice_width: Dense blocks up to this many qubits go by slices.
 
     Returns:
-        The counts (summing to ``shots``), ``trajectories = shots``, and ``branches``: the
-            final rows sampled, one per distinct outcome history.
+        The counts (summing to ``shots``), ``trajectories = shots``, and ``branches``, the
+        number of final rows, one per distinct outcome history.
+
+    Raises:
+        InternalError: ``INTERNAL_INVARIANT`` when ``rows`` is below 1, a row loses all its
+            weight at a measurement, or the counts do not sum to ``shots``.
     """
     t = time.perf_counter()
     program = _lower(circuit, width)
@@ -1068,6 +1073,10 @@ def run_dynamic_noisy(circuit: Circuit, opts: RunOptions, backend: Backend, widt
 
     Returns:
         The counts (summing to ``shots``), ``trajectories = shots``, and no ``branches``.
+
+    Raises:
+        InternalError: ``INTERNAL_INVARIANT`` when ``rows`` is below 1, a row loses all its
+            weight at a measurement, or the counts do not sum to ``shots``.
     """
     t = time.perf_counter()
     program = _lower(circuit, width)

@@ -4,9 +4,9 @@ These pages are generated from the package docstrings.
 
 | Page | Contents |
 |---|---|
-| [simulate and Result](simulate.md) | Run a circuit and read its results |
-| [Errors](errors.md) | Exception classes, error codes and exit statuses |
-| [Parser and circuit IR](circuit.md) | Parse, represent and validate circuits |
+| [Running a circuit](simulate.md) | `simulate`, `Result`, `RunOptions` and `run` |
+| [Errors](errors.md) | Exception classes, error codes and exit codes |
+| [Parser and circuit IR](circuit.md) | `parse`, the circuit classes and `validate` |
 | [Backends](backend.md) | Select NumPy or CuPy |
 | [MCP server](mcp.md) | Call circuit tools through MCP |
 | [Engines and kernels](internals.md) | Route selection and simulation methods |

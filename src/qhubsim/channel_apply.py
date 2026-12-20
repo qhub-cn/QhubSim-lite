@@ -12,8 +12,8 @@ Two ways to apply the drawn operators
 *Grouped* (the usual one): only the rows that drew something other than the identity (for a
 Kraus channel, other than a multiple of it) are touched. They are grouped by the operator
 they drew; a diagonal one (Z, a damping's no-jump branch, a projector) is a per-row diagonal
-multiply (``StateBatch.scale_rows``), any other with one non-zero per row and column (X, Y,
-a jump) slice copies and per-row factors on its rows only (``StateBatch.permute_rows``). No
+multiply (``StateBatch.scale_rows``), any other with at most one non-zero per row and column
+(X, Y, a jump) slice copies and per-row factors on its rows only (``StateBatch.permute_rows``). No
 GEMM, and no work on the rows that drew the identity.
 
 *Stacked*: one per-row product over every row (``StateBatch.apply_per_row``), the identity on
@@ -33,7 +33,7 @@ Memory: both ways work a quarter of the rows at a time (``state._GATHER_SHARE``)
 of four rows or more no state-sized array is requested: at most two copies of a quarter of
 the rows beside the state (with fewer rows a pass is one row, the whole state for one). The
 exception is a Kraus channel whose K†K is not diagonal (only a ``@noise.kraus`` one): its
-weights (``StateBatch.norms_after``) take two half-state temporaries.
+weights (``StateBatch.norms_after``) take up to two half-state temporaries.
 """
 
 from __future__ import annotations
@@ -49,15 +49,15 @@ from .noise import KRAUS_BRANCH_FLOOR, PAULIS, Channel, depolarizing_weights
 from .state import StateBatch
 
 STACKED_MIN_SHARE: Mapping[str, float] = MappingProxyType({"numpy": 2.0, "cupy": 2.0})
-"""Per backend name: the expected share of a channel occurrence's rows drawing a non-diagonal
-operator at which the occurrence takes the stacked per-row product instead of the grouped
-row-subset path (module docstring). Above 1, no occurrence takes it on that backend. The same
-kernels serve both backends: the value is data. Measured (one occurrence, 1 row to 100 % of
-the rows affected, 2^20 x 1024 and 2^22 x 256 on the GPUs, 2^20 x 256 and 2^18 x 1024 on the
-CPU): the grouped path took at most 0.43 of the stacked time on an NVIDIA GH200 (Grace
-Hopper), 0.30 on an AMD MI250X GPU and 0.93 on an AMD Zen 3 CPU node (2 x EPYC 7763), at
-every share, so on neither backend does any share reach the stacked path.
-``docs/design.md``, "Thresholds"."""
+"""The share of rows at which a channel occurrence takes the stacked path, per backend name.
+
+An occurrence whose expected share of rows drawing a non-diagonal operator reaches its
+backend's value takes the stacked per-row product instead of the grouped row-subset path
+(module docstring). ``"numpy"`` and ``"cupy"`` are both 2.0, above 1, so no occurrence takes
+it by share.
+Measured at shares from one row to every row, the grouped path took at most 0.43 of the
+stacked time on an NVIDIA GH200, 0.30 on an AMD MI250X and 0.93 on a 2 x EPYC 7763 CPU node
+(``docs/design.md``, "Thresholds")."""
 
 
 class _Form(NamedTuple):
@@ -153,7 +153,7 @@ def apply_channel(state: StateBatch, channel: Channel, qubits: Sequence[int],
                   rng: np.random.Generator) -> None:
     """Apply ``channel`` to ``qubits`` of every row of ``state``, each row drawing its own branch.
 
-    Rows that draw an identity are left alone, and no kernel runs when all do.
+    Rows that draw an identity keep their values, and the state is not touched when all do.
 
     Exactly ``state.rows`` uniforms are drawn from ``rng``, one per row in row order,
     whatever the channel and the state, so a caller that gives each channel occurrence its
@@ -181,7 +181,8 @@ def apply_channel(state: StateBatch, channel: Channel, qubits: Sequence[int],
 
     Raises:
         InternalError: ``qubits`` does not match the channel's width, an unknown channel
-            kind, or a row on which no Kraus branch reaches the floor (``INTERNAL_INVARIANT``).
+            kind, a channel without the operators or probability its kind needs, or a row on
+            which no Kraus branch reaches the floor (``INTERNAL_INVARIANT``).
     """
     qs = _channel_qubits(channel, qubits)
     _apply(state, channel, qs, rng.random(state.rows))

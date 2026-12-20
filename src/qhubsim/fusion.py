@@ -62,17 +62,18 @@ from qhubsim.ir import Barrier, Gate, IfElse, Measure, Op, Reset, else_chain, fr
 from qhubsim.validate import MAX_GATE_ARITY
 
 KINDS = ("diagonal", "controlled", "dense")
-"""The values of ``Block.kind``."""
+"""The values of ``Block.kind``, ``"diagonal"``, ``"controlled"`` and ``"dense"``."""
 
 STRUCTURE_TOL = 1e-12
-"""An entry within this of its structural value (0 off the diagonal, the identity column
-outside a controlled subspace) is read as that value."""
+"""An entry within this (1e-12) of its structural value (0 off the diagonal, the identity
+column outside a controlled subspace) is read as that value."""
 
 LOOKBACK = 32
-"""How many blocks after the latest one sharing a qubit a gate tries to join."""
+"""The most blocks (32) after the latest one sharing a qubit that a gate tries to join."""
 
 MAX_FUSION_WIDTH = MAX_GATE_ARITY
-"""The largest ``max_width`` / ``diag_max_width`` ``fuse`` accepts (2^10 x 2^10)."""
+"""The largest ``max_width`` / ``diag_max_width`` ``fuse`` accepts, 10 qubits (a
+2^10 x 2^10 matrix); equal to ``qhubsim.validate.MAX_GATE_ARITY``."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -80,10 +81,9 @@ class Block:
     """A fused unitary in the form of one ``StateBatch`` kernel (module docstring).
 
     Construction checks that the matrix's shape fits the kind and the qubits, and stores
-    ``qubits`` and ``controls`` as tuples of ints, ``ctrl_state`` as an int and the matrix
-    read-only, as a Gate's (``ir.frozen_matrix``: a view of an array that is read-only
-    already, so a one-gate dense block shares its gate's matrix). Compares by identity, as
-    the IR's array-holding classes.
+    the matrix as a read-only complex128 array (``qhubsim.ir.frozen_matrix``: a view of an
+    array that is read-only already, so a one-gate dense block shares its gate's matrix).
+    Compares by identity.
 
     Attributes:
         kind: One of ``KINDS``.
@@ -136,7 +136,7 @@ class Block:
 
     @property
     def targets(self) -> tuple[int, ...]:
-        """The qubits after the controls: all of ``qubits`` unless controlled."""
+        """The qubits after the controls, which is all of ``qubits`` unless controlled."""
         return self.qubits[len(self.controls):]
 
 
@@ -531,13 +531,14 @@ def fuse(ops: Sequence[Op], max_width: int, diag_max_width: int = 10) -> list[Bl
     Args:
         ops: IR ops (``Circuit.ops`` or an ``if`` body).
         max_width: The most qubits a dense or controlled block may merge into, 0 to 10;
-            0 classifies each gate alone.
-        diag_max_width: The most qubits a run of diagonal gates may merge into, 0 to 10;
-            ``max_width`` when larger.
+            0 classifies each gate alone, with no merging.
+        diag_max_width: The most qubits a block of diagonal gates may merge into, 0 to 10;
+            raised to ``max_width`` when smaller, and unused when ``max_width`` is 0.
 
     Returns:
-        A new list: Blocks in place of the noiseless gates, the other ops (fences) in their
-        original order, each ``IfElse`` replaced by one with fused bodies.
+        A new list: Blocks in place of the noiseless gates, the other ops (fences) as they
+        were and in their original order, each ``IfElse`` replaced by one with fused
+        bodies. Blocks between two fences may be reordered where they commute.
 
     Raises:
         UsageError: ``USAGE_BAD_VALUE`` for a width that is not an integer in 0..10.

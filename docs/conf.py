@@ -44,9 +44,13 @@ myst_enable_extensions = ["colon_fence", "deflist"]
 myst_heading_anchors = 4
 
 # ---- API reference
-autodoc_default_options = {"members": True, "member-order": "bysource",
-                           "show-inheritance": True}
+# A constant's value is left out: its docstring says what it holds, and a long table or
+# text would otherwise be printed in full. Types are added to the arguments a docstring
+# describes, so a class does not list its fields a second time without descriptions.
+autodoc_default_options = {"members": True, "member-order": "bysource", "no-value": True}
 autodoc_typehints = "description"
+autodoc_typehints_description_target = "documented"
+autodoc_type_aliases = {"Op": "qhubsim.ir.Op"}
 autodoc_class_signature = "mixed"
 napoleon_google_docstring = True
 napoleon_numpy_docstring = False

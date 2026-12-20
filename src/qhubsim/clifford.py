@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Clifford tableau and the static ``stabilizer`` route.
 
-Gate and channel recognition, the Aaronson-Gottesman tableau, the static ``stabilizer``
-route's sampler and its Pauli frames.
-
-Host side, NumPy only: the route runs here whatever ``device`` says (``metadata.device`` reads
-``cpu``).
+Gate and channel recognition, the Aaronson-Gottesman tableau, and the static ``stabilizer``
+route's sampler with its Pauli frames. Everything runs on the host in NumPy, whatever
+``device`` is requested (``metadata.device`` reads ``cpu``).
 
 Paulis
 ------
@@ -14,38 +12,34 @@ Y (1, 1) or Z (0, 1), and the string is the Hermitian ``P(x, z) = i^|x & z| X^x 
 Y = iXZ). Its *local index* is ``x | z << k``; bit j of x and of z is the gate's or channel's
 ``qubits[j]``, as index bit j of a gate matrix is. Two strings multiply as
 ``P(a) P(b) = i^e P(a ^ b)`` with ``e = |xa & za| + |xb & zb| + 2 |za & xb| -
-|(xa ^ xb) & (za ^ zb)|`` (mod 4): rewrite each in its X-then-Z form, move the Zs of the first
-past the Xs of the second (a sign per overlap), and rewrite the product back.
-``pair_phase`` and ``chain_phase`` evaluate that word-parallel, with popcounts over
-64 qubits per word.
+|(xa ^ xb) & (za ^ zb)|`` (mod 4). ``pair_phase`` and ``chain_phase`` evaluate that with
+popcounts over 64 qubits per word.
 
 Recognition
 -----------
 ``clifford_table`` decides from a gate's matrix (1 or 2 qubits, controls counted in the width)
 whether it is Clifford: it conjugates X and Z of each qubit, ``U P U†``, and accepts when every
 image is a signed Pauli string within ``CLIFFORD_TOL``. For an image with Pauli coefficients
-``c`` the test is ``2 |c*| r < CLIFFORD_TOL`` with ``c*`` the largest and ``r`` the norm of the
-others: for ``rz(θ)``, whose image of X is ``cos θ X + sin θ Y``, that is ``|sin 2θ|``, so a
-rotation is Clifford when ``|sin 2θ| < 1e-9``. The images give the whole conjugation table (4
-or 16 entries) and its sign-free symplectic matrix; the global phase never enters. A gate of 3
-or more qubits is Clifford only when its matrix is exactly a phase times the identity. The
-result is cached per matrix (its bytes). The test is on the matrix, so every gate whose matrix
-is Clifford is accepted, ``sx``, ``sxdg``, ``ecr``, ``cy`` and Clifford custom gates included.
+``c``, normalised to unit norm, the test is ``2 |c*| r < CLIFFORD_TOL`` with ``c*`` the largest
+and ``r`` the norm of the others: for ``rz(θ)``, whose image of X is ``cos θ X + sin θ Y``,
+that is ``|sin 2θ| < 1e-9``. The images give the whole conjugation table (4 or 16 entries) and
+its sign-free symplectic matrix; the global phase never enters. A gate of 3 or more qubits is
+Clifford only when its matrix is exactly a phase times the identity. The test is on the
+matrix, so ``sx``, ``sxdg``, ``ecr``, ``cy`` and Clifford custom gates are accepted.
 
 ``pauli_channel`` decides whether a channel is Pauli: every operator a scalar multiple of
 a Pauli string (bit flip, phase flip, bit-phase flip, phase damping, Pauli, a ``@noise.kraus``
-list of Paulis, an amplitude damping of 0), within the same tolerance; a depolarizing channel
-of any width is recognised from its probability, without its 4^k strings, and drawn with
-the same weights as on the trajectory route (``qhubsim.pauli_draws.pauli_words``).
+list of Paulis, an amplitude damping of 0), within the same tolerance. A depolarizing channel
+of any width is recognised from its probability, without its 4^k strings.
 
 The tableau
 -----------
 ``Tableau``: 2n rows, rows 0..n-1 the destabilizers and n..2n-1 the stabilizers, each a
-Pauli string with x and z packed in ``uint64`` words along the qubits (bit q of word q // 64)
-and one sign bit. A gate is ``apply_table``: each row's local index on the gate's qubits,
-the table looked up for all rows at once, the bits and the sign written back. Measurement
-follows Aaronson and Gottesman (quant-ph/0406196) with the row products' signs from
-``pair_phase`` / ``chain_phase``; the destabilizer signs are not kept exact (no outcome
+Pauli string with x and z packed in ``uint64`` words along the qubits (bit q % 64 of word
+q // 64) and a sign. A gate is ``apply_table``: each row's local index on the gate's qubits
+is read, the table looked up for all rows at once, the bits and the sign written back.
+Measurement follows Aaronson and Gottesman (quant-ph/0406196) with the row products' signs
+from ``pair_phase`` / ``chain_phase``; the destabilizer signs are not maintained (no outcome
 reads them).
 
 The static sampler
@@ -53,25 +47,20 @@ The static sampler
 One tableau pass with symbolic signs: a row's sign is an affine form over GF(2) in coin
 variables, a constant bit plus a bit-packed coefficient row. A random measurement adds a coin
 and a deterministic one reads a form, so the terminal outcomes are ``bits = A c + b`` with the
-coins c uniform (``terminal_forms``, A kept bit-packed); ``shots`` samples are one random
-coin matrix, bit-packed across shots, and ``A c`` is one ``reduceat`` per block of A's distinct
-rows (``_coin_lanes``). Pauli noise is a Pauli frame per shot, bit-packed across shots:
-every channel occurrence draws its string for every shot at once
-(``qhubsim.pauli_draws.pauli_words``), gates conjugate the frames (signs dropped),
-and a measured qubit's outcome is XORed with its frame's
-x bit at the end (the noisy outcome distribution is the noiseless one shifted by the frame's X
-part). The measurements of a static circuit commute with every later gate
-(no gate touches a measured qubit), so all of them are read on the final tableau; a measure's
-channels act where it stands.
+coins c uniform (``terminal_forms``, A kept bit-packed). The shots are one random coin
+matrix, bit-packed across shots, and ``A c`` is one ``reduceat`` per block of A's distinct
+rows. Pauli noise is a Pauli frame per shot, bit-packed across shots: every channel
+occurrence draws its string for every shot at once (``qhubsim.pauli_draws.pauli_words``),
+gates conjugate the frames (signs dropped), and a measured qubit's outcome is XORed with its
+frame's x bit at the end. No gate of a static circuit touches a measured qubit, so every
+measurement is read on the final tableau; a measure's channels act where it stands.
 
 Cost: the gates O(ops · n) (a gate reads and writes one word of each of the 2n rows) and the
 m terminal measurements O(m · n² / 64), once; then per shot O((nnz(A) + 3m) / 64) word
 operations for the outcomes (nnz(A) the coin entries of A's distinct rows), O((g k² + c) / 64)
 for the frames (g the gates from the first channel on, c the channel occurrences), O(1) per
 shot a channel hits, and O(m + C) byte operations to unpack the outcomes and build the
-shot's key (C the clbits; the key is placed, packed and tallied).
-
-Channel draws are ``qhubsim.pauli_draws``'s.
+shot's key (C the clbits).
 """
 
 from __future__ import annotations
@@ -95,9 +84,9 @@ CLIFFORD_TOL = 1e-9
 each conjugated image as ``2 |c*| r < CLIFFORD_TOL`` (module docstring)."""
 
 STABILIZER_CHUNK_BYTES = 1 << 26
-"""Bytes of per-shot working arrays (Pauli frames, outcome bits, keys) one chunk of shots of
-the static sampler holds; the chunk is a multiple of 64 shots. The counts do not depend on
-it. Read at run time, so a test can lower it."""
+"""Byte budget, 64 MiB (``1 << 26``), of the per-shot working arrays (Pauli frames, outcome
+bits, keys) of one chunk of shots of the static sampler (``chunk_shots``). The counts do not
+depend on it. Read at run time, so a test can lower it."""
 
 
 # ---------------------------------------------------------------- word-parallel Pauli algebra
@@ -267,8 +256,7 @@ class CliffordTable(NamedTuple):
     on ``qubits[j]``).
 
     Attributes:
-        num_qubits: k; 0 is the identity on any qubits (a wider gate that is a phase times
-            the identity).
+        num_qubits: k; 0 for ``IDENTITY_TABLE``, which fits any qubits.
         image: The local index of each string's image, ``(4^k,)`` intp, read-only.
         sign: The sign bit of each string's image, ``(4^k,)`` uint8, read-only.
         symplectic: The ``(2k, 2k)`` 0/1 uint8 matrix of the same map with the signs
@@ -302,7 +290,8 @@ def _sealed(a: np.ndarray) -> np.ndarray:
 IDENTITY_TABLE = CliffordTable(0, _sealed(np.zeros(1, dtype=np.intp)),
                                _sealed(np.zeros(1, dtype=np.uint8)),
                                _sealed(np.zeros((0, 0), dtype=np.uint8)), True, True)
-"""The table of a gate that is a phase times the identity, on any number of qubits."""
+"""The table of a gate that is a phase times the identity, on any number of qubits
+(``num_qubits`` 0, ``is_identity`` True)."""
 
 
 def _table_from_images(k: int, images: Sequence[tuple[int, int]]) -> CliffordTable:
@@ -385,13 +374,13 @@ def clifford_table(matrix: np.ndarray) -> CliffordTable | None:
     ``U X_j U†``, ``U Z_j U†`` is a signed Pauli string within ``CLIFFORD_TOL`` (module
     docstring); the global phase is ignored. A matrix of 3 or more qubits is Clifford only
     when it is exactly a phase times the identity (``IDENTITY_TABLE``). 1- and 2-qubit
-    results are cached per matrix: equal matrices give the same table object.
+    results are cached by the matrix's bytes, so equal matrices give the same table object.
 
     Args:
         matrix: The gate's ``2^k x 2^k`` matrix, k >= 1; index bit j is ``qubits[j]``.
 
     Returns:
-        The table, or None when the gate is not Clifford.
+        The table, its arrays read-only, or None when the matrix is not a Clifford unitary.
 
     Raises:
         InternalError: If ``matrix`` is not square with a power-of-two side of at least 2
@@ -419,7 +408,7 @@ def block_matrix(block: Block) -> np.ndarray:
         block: A ``dense``, ``diagonal`` or ``controlled`` Block.
 
     Returns:
-        A dense block's own (read-only) matrix; for the other kinds a new complex matrix:
+        A dense block's own (read-only) matrix. For the other kinds a new complex matrix,
         the diagonal on the diagonal, or the identity with the target unitary on the rows
         and columns where the controls read ``ctrl_state``.
     """
@@ -613,7 +602,7 @@ def circuit_is_clifford(circuit: Circuit) -> Op | None:
 
     None means every gate is Clifford (``clifford_table``) and every channel Pauli
     (``pauli_channel``). ``if`` bodies are searched in order (an else-if chain link by
-    link); measures, resets and barriers are allowed, their channels checked. A dynamic
+    link); measures, resets and barriers are allowed, a measure's channels checked. A dynamic
     circuit's gates are tested as their fusion Blocks, the matrices the
     ``stabilizer_dynamic`` lowering reads, a static circuit's by their own matrices, as the
     ``stabilizer`` route reads them (``gate_table``). ``clifford_offence`` says why.
@@ -674,13 +663,12 @@ def apply_table(x: np.ndarray, z: np.ndarray, r: np.ndarray, table: CliffordTabl
                 qubits: Sequence[int]) -> None:
     """Conjugate every row by a Clifford gate on ``qubits``, in place.
 
-    ``x``, ``z`` are ``(..., rows, W)`` uint64 words along the qubits, ``r`` the ``(...,
-    rows)`` uint8 sign bits; leading axes are batches (a stack of tableaux takes one call).
-    Each row's local index on ``qubits`` is read, the table looked up for all rows at once
-    and the bits and sign written back: a few array operations whatever the row count.
+    Leading axes are batches (a stack of tableaux takes one call). Each row's local index on
+    ``qubits`` is read, the table looked up for all rows at once and the bits and sign
+    written back.
 
     Args:
-        x: The x words, ``(..., rows, W)`` uint64; modified in place.
+        x: The x words, ``(..., rows, W)`` uint64 along the qubits; modified in place.
         z: The z words, of ``x``'s shape; modified in place.
         r: The sign bits, ``(..., rows)`` uint8; modified in place.
         table: The gate's conjugation table.
@@ -715,7 +703,8 @@ class Outcome(NamedTuple):
 
     Attributes:
         constant: The constant bit, 0 or 1.
-        form: The coins the outcome adds, uint64 words, coin j in bit j % 64 of word j // 64.
+        form: The coins the outcome adds, ``(ceil(max_coins/64),)`` uint64, coin j in bit
+            j % 64 of word j // 64.
         random: True when the measurement drew a new coin.
     """
 
@@ -754,7 +743,7 @@ class Tableau:
         InternalError: If ``num_qubits < 1`` or ``max_coins < 0`` (``E_INTERNAL_INVARIANT``).
 
     Attributes:
-        num_qubits: n.
+        num_qubits: The number of qubits n.
         max_coins: The coins the tableau has room for.
         x: ``(2n, ceil(n/64))`` uint64, the x bits of row i's Pauli string; rows 0..n-1 the
             destabilizers (X_i at start), n..2n-1 the stabilizers (Z_i).
@@ -808,7 +797,7 @@ class Tableau:
             q: The qubit.
 
         Returns:
-            The outcome: ``(0, the new coin's form, True)`` when random, else the constant
+            ``(0, the new coin's form, True)`` when the outcome is random, else the constant
             and the form of the earlier coins it adds, with ``random`` False.
 
         Raises:
@@ -891,15 +880,18 @@ class TerminalForms(NamedTuple):
 def terminal_forms(tableau: Tableau, qubits: Iterable[int]) -> TerminalForms:
     """Measure ``qubits`` on ``tableau`` and return their outcomes' affine forms.
 
-    Each qubit is measured once, in ascending order; A is kept bit-packed and the tableau is
-    collapsed. It must have room for one coin per qubit.
+    Each qubit is measured once, in ascending order.
 
     Args:
-        tableau: The tableau after the circuit's gates; collapsed in place.
+        tableau: The tableau after the circuit's gates; collapsed in place. It needs room
+            for a coin per random outcome, at most one per qubit.
         qubits: The measured qubits, in any order, repeats allowed.
 
     Returns:
-        The forms, rows in ascending qubit order.
+        The forms, rows in ascending qubit order, over every coin the tableau has drawn.
+
+    Raises:
+        InternalError: As ``Tableau.measure`` (``E_INTERNAL_INVARIANT``).
     """
     qs = tuple(sorted({int(q) for q in qubits}))
     outs = [tableau.measure(q) for q in qs]
@@ -1004,9 +996,9 @@ class StaticProgram(NamedTuple):
     Attributes:
         steps: The steps in order: Clifford gates (their tables) and channel occurrences
             (numbered from 0).
-        num_qubits: The circuit's qubits.
-        gates: The gate steps (identities dropped).
-        channels: The channel occurrences.
+        num_qubits: The number of qubits of the circuit.
+        gates: The number of gate steps (identities are dropped).
+        channels: The number of channel occurrences.
     """
 
     steps: list[Any]
@@ -1018,9 +1010,9 @@ class StaticProgram(NamedTuple):
 def lower_static(circuit: Circuit) -> StaticProgram:
     """The steps of a static Clifford circuit, unfused, in the order the static routes use.
 
-    The order is the one the other static routes apply them in
-    (``_engine_common._static_steps``): each gate, then its channels; a measure's channels
-    where it stands; barriers and measures themselves dropped.
+    That order (``_engine_common._static_steps``) is each gate, then its channels; a
+    measure's channels where it stands; barriers, identity gates and the measures themselves
+    dropped.
 
     Args:
         circuit: A static circuit whose gates are Clifford and channels Pauli.
@@ -1227,9 +1219,9 @@ class StaticRun(NamedTuple):
 
     Attributes:
         counts: The counts, keys over every clbit, clbit 0 rightmost, ascending.
-        gates: The gates applied.
-        channels: The channel occurrences.
-        coins: The coins drawn (random terminal measurements).
+        gates: The number of gates applied (identities not counted).
+        channels: The number of channel occurrences.
+        coins: The number of coins drawn (random terminal measurements).
         chunk: The chunk size, in shots.
     """
 
@@ -1247,8 +1239,8 @@ def run_static(program: StaticProgram, clbit_map: Sequence[int | None], shots: i
 
     Args:
         program: From ``lower_static``.
-        clbit_map: For each clbit, the qubit its last measurement reads, or None (it reads
-            0): ``engine._terminal_clbit_map``.
+        clbit_map: For each clbit, the qubit its last measurement reads, or None for a clbit
+            nothing measures into, which reads 0 (``engine._terminal_clbit_map``).
         shots: 1 or more.
         coin_rng: The coins' stream: shot word w of coin j is word ``w * k + j`` of its raw
             output (k the coins), so the counts do not depend on the chunking.

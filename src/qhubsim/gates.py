@@ -51,10 +51,16 @@ STDGATES: Mapping[str, tuple[int, int]] = MappingProxyType({
     "p": (1, 1), "phase": (1, 1), "rx": (1, 1), "ry": (1, 1), "rz": (1, 1),
     "cu": (3, 2), "crx": (1, 2), "cry": (1, 2), "crz": (1, 2), "cp": (1, 2),
 })
-"""Every built-in gate: name -> (n_params, n_qubits) (read-only).
+"""Read-only map from every built-in gate name to ``(n_params, n_qubits)``.
 
 ``n_params`` is the least parameter count; ``param_range`` gives the accepted range
-(``cu`` takes 3 or 4). ``U`` is OpenQASM 3's built-in spelling of ``u``.
+(``cu`` takes 3 or 4). The names, by ``(n_params, n_qubits)``:
+
+* ``(0, 1)`` ``id x y z h s sdg t tdg sx sxdg``; ``(0, 2)`` ``cx cy cz ch swap ecr``;
+  ``(0, 3)`` ``ccx toffoli cswap fredkin``;
+* ``(1, 1)`` ``p phase u1 rx ry rz``; ``(2, 1)`` ``u2``; ``(3, 1)`` ``u U u3``
+  (``U`` is OpenQASM 3's built-in spelling of ``u``);
+* ``(1, 2)`` ``cp crx cry crz``; ``(3, 2)`` ``cu``.
 """
 
 _MAX_PARAMS: dict[str, int] = {"cu": 4}  # most parameters of a gate with an optional one
@@ -418,7 +424,7 @@ def controlled(u: np.ndarray, n_ctrl: int, neg: Sequence[bool] = ()) -> np.ndarr
             a ``negctrl``; empty for all positive controls.
 
     Returns:
-        A new read-only ``2^(n_ctrl + k)``-square complex128 array: the identity, except on
+        A new read-only ``2^(n_ctrl + k)``-square complex128 array, the identity except on
         the rows and columns where every control fires, which hold ``u``.
 
     Raises:
@@ -470,8 +476,8 @@ def exact_factor(m: np.ndarray) -> bool:
     True when every entry of ``m`` is exactly 0, 1, -1, i or -i and no row or column has two
     nonzeros (``x``, ``y``, ``z``, ``cx``, ``swap``, ``ccx``, ``s``, ... as built here): a
     product with ``m`` only moves, negates or swaps the real and imaginary parts of the other
-    factor's entries, which rounds nothing, so a body composing it adds no rounded factor to
-    its count (``power_with_factors``). Decided on the entries, not the name.
+    factor's entries. A gate body that composes such a matrix does not count it as a rounded
+    factor (``power_with_factors``).
 
     Args:
         m: The matrix to test.
@@ -562,12 +568,11 @@ def power(u: np.ndarray, p: float, factors: int = 1) -> np.ndarray:
       ``u^n`` within rounding of I, ``2 n (w + 1 + L) eps`` with ``w`` the most nonzeros in
       a row or column and ``L`` = ``factors``, the rounded factors ``u`` was composed of (1
       for a gate matrix built once, the default). ``h``, ``x``, ``cx``, ``swap``, ``ecr``
-      have order 2, ``s``, ``sx`` 4, ``t`` 8, so under any controls, and a body of 32 ``t``
-      (I to 11 eps, ``L = 32``) 1;
+      have order 2, ``s``, ``sx`` 4, ``t`` 8, the same under any controls, and a body of 32
+      ``t`` (I to 11 eps, ``L = 32``) 1;
     * any other ``u``, also one merely close to such a gate (``U(1e-12, 0, 0)``), is squared
       with each product brought back to unitary (one Newton-Schulz step), so the result
-      stays unitary; its phases then carry the input's rounding times the exponent, as they
-      must.
+      stays unitary; its phases carry the input's rounding times the exponent.
 
     Any other ``p`` is ``V diag(l^p) V^-1`` from the eigendecomposition
     ``u = V diag(l) V^-1`` on the principal branch, ``arg l`` in ``(-π, π]``: an eigenphase
@@ -597,13 +602,12 @@ def power_with_factors(u: np.ndarray, p: float, factors: int = 1) -> tuple[np.nd
     The count is ``e L`` for an integral exponent, the result being ``e`` factors of ``u``
     (``e`` after the reduction modulo a finite order); ``ceil(|p| L) + w`` for any other, the
     eigendecomposition and its solve rounding as one product of ``w`` terms (``w`` the most
-    nonzero entries in a row or column of ``u``). At least 1, at most ``_FACTORS_MAX``.
+    nonzero entries in a row or column of ``u``). At least 1, at most 2^52.
 
     Args:
         u: The gate's matrix, unitary, ``2^k x 2^k``.
         p: The real exponent.
-        factors: ``L``, the rounded factors ``u`` was composed of; clamped to
-            1 .. ``_FACTORS_MAX``.
+        factors: ``L``, the rounded factors ``u`` was composed of; clamped to 1 .. 2^52.
 
     Returns:
         ``(matrix, count)``: the new read-only complex128 power of ``u``'s shape, and its

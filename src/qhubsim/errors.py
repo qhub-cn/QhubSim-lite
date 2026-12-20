@@ -54,15 +54,15 @@ FAMILY_EXIT: Mapping[str, int] = MappingProxyType({
     "usage": 2, "mpi": 3, "gpu": 4, "engine": 5,
     "internal": 6, "circuit": 7, "resource": 8, "checkpoint": 9,
 })
-"""Default exit code for each error family.
+"""Exit code of each error family, as in the module's table.
 
 ``INTERNAL_UNCAUGHT`` uses ``UNCAUGHT_EXIT`` instead of its family's code.
 """
 
 UNCAUGHT_EXIT = 1
-"""Exit code 1 for an exception outside the typed error hierarchy.
+"""Exit code 1, used for an exception outside the typed error hierarchy.
 
-The command line reports these exceptions as ``INTERNAL_UNCAUGHT``.
+The command line reports such an exception as ``INTERNAL_UNCAUGHT``.
 """
 
 
@@ -162,10 +162,10 @@ CODES: Mapping[str, ErrorCodeInfo] = MappingProxyType({
     "RESOURCE_IO_FAILED": _row("resource", "writing a file failed after it was opened",
                                "check free space and the quota of the output filesystem"),
 })
-"""Error definitions keyed by unprefixed code names.
+"""Every error code, mapped from its unprefixed name to an ``ErrorCodeInfo``.
 
-Includes the codes raised by the package and the five reserved codes listed
-in the module documentation.
+``docs/reference.md`` lists the codes. Five of them are reserved and never raised;
+the module documentation names them.
 """
 
 
@@ -189,8 +189,6 @@ class QhubSimError(Exception):
         loc: Source location supplied by the caller, or ``None``.
         family: Family recorded in ``CODES``.
         exit_code: Family's exit code, except that ``INTERNAL_UNCAUGHT`` uses 1.
-        code_str: Code with the ``E_`` prefix used in output.
-        title: One-line description from ``CODES``.
 
     Raises:
         InternalError: ``INTERNAL_INVARIANT`` if the code is unknown or belongs to

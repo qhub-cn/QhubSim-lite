@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Semantic validation of a Circuit before any run.
+"""Check a circuit against the rules the engines rely on.
 
-``validate`` holds a circuit to the rules an engine relies on, whether it was parsed
-or built by hand; the parser already enforces most of them with source locations, so on a
-parsed circuit the checks that usually fire are those of the ``@noise`` annotations (whose
-errors carry the annotation's location). What an engine may assume afterwards:
+``validate`` accepts parsed and hand-built circuits. The parser already enforces most
+rules with source locations. A circuit that passes satisfies all of these:
 
-* ``num_qubits >= 1``, and for a counts run ``num_clbits >= 1`` and at least one
-  measurement (inside an ``if`` body counts);
-* every qubit index is in ``[0, num_qubits)`` and every clbit index in
-  ``[0, num_clbits)``; no gate or barrier lists a qubit twice; a gate acts on 1 to
-  ``MAX_GATE_ARITY`` qubits;
-* a gate's matrix is finite and unitary within ``UNITARY_TOL`` (probed once per
-  distinct matrix of a hand-built circuit, and hashed once per array, not per gate that
-  shares it; a parsed circuit's are unitary by construction,
-  ``qhubsim.ir.mark_parsed``);
-* an ``if`` nests at most ``qhubsim.ir.MAX_IF_NESTING`` deep in the bodies of
-  enclosing ones, as the parser allows;
-* an ``if`` condition tests distinct, declared bits against a value no wider than them;
-* every ``@noise`` annotation is a known channel with valid arguments, as wide as its op
-  (a Measure: one qubit);
-* a static circuit (``not circuit.is_dynamic``) measures each qubit at most once and
-  writes each clbit at most once (the parser already dropped overwritten writes);
-* the global phase is a finite number.
+* ``num_qubits >= 1``. A counts run also has ``num_clbits >= 1`` and at least one
+  measurement, which may be inside an ``if`` body.
+* Qubit and classical-bit indices are in range. No gate or barrier names a qubit twice.
+  A gate acts on 1 to ``MAX_GATE_ARITY`` qubits.
+* Gate matrices are finite and unitary within ``UNITARY_TOL``. Only hand-built circuits
+  are probed for unitarity; parsed matrices are unitary by construction.
+* ``if`` statements nest at most ``qhubsim.ir.MAX_IF_NESTING`` deep.
+* A condition tests distinct, declared bits against a value that fits them.
+* Each ``@noise`` annotation names a known channel, has valid arguments and is as wide
+  as its operation.
+* A static circuit measures each qubit at most once and writes each classical bit at
+  most once.
+* The global phase is finite.
 """
 
 from __future__ import annotations
@@ -50,14 +44,16 @@ from qhubsim.ir import (
 from qhubsim.noise import check_annotations
 
 MAX_GATE_ARITY = 10
-"""Widest gate an engine applies."""
+"""Widest accepted gate, 10 qubits."""
 
 UNITARY_TOL = 1e-6
-"""How far from unitary a hand-built gate's matrix U may be: ``|U^H U v - v| <= UNITARY_TOL``
-for each of two fixed unit probe vectors v (Freivalds' check: two matrix-vector products,
-O(4^k) for k qubits, where U^H U costs O(8^k)). A matrix written to 7 digits passes, one
-written to 4 (``0.7071``) does not; a matrix off unitary in a direction both probes miss,
-which random probes make unlikely, is not caught."""
+"""Unitarity tolerance for a hand-built gate matrix U, 1e-6.
+
+The check requires ``|U^H U v - v| <= UNITARY_TOL`` for two fixed unit probe vectors v,
+which costs two matrix-vector products per probe. Entries written to 7 digits pass;
+entries written to 4, such as ``0.7071``, fail. An error in a direction both probes miss
+is not detected.
+"""
 
 _PROBES = 2
 """How many probe vectors ``UNITARY_TOL``'s check multiplies each matrix with."""
@@ -234,27 +230,25 @@ def _check_condition(cond: Condition, c: int) -> None:
 
 
 def validate(circuit: Circuit, *, for_counts: bool = True) -> None:
-    """Check ``circuit`` against the rules an engine relies on (the module docstring's list).
+    """Check a circuit against the rules listed in the module documentation.
 
-    The qubit and clbit counts and the global phase are checked first, then the ops in
-    program order, ``if`` bodies included, and last whether a counts run measures anything;
-    the first violation raises.
+    Sizes and the global phase are checked first, then the operations in program order,
+    including ``if`` bodies. The first violation raises.
 
     Args:
         circuit: The circuit, parsed or built by hand.
-        for_counts: A counts run (the default) also needs a classical bit and a
-            measurement; False for a state-vector-only run, which needs neither.
+        for_counts: Whether the run returns counts. ``True`` (default) also requires a
+            classical bit and a measurement; ``False`` is for a state-vector-only run.
 
     Raises:
         CircuitError: ``CIRCUIT_EMPTY``, ``CIRCUIT_INDEX_RANGE``,
             ``CIRCUIT_DUPLICATE_QUBIT``, ``CIRCUIT_ARITY``, ``CIRCUIT_MEASURE``,
-            ``CIRCUIT_CONDITION``, ``CIRCUIT_NOISE``, ``CIRCUIT_EXPRESSION`` for a global
-            phase or a gate matrix entry that is not finite, ``CIRCUIT_GATE_DEFINITION``
-            for a gate matrix that is not unitary, ``CIRCUIT_UNSUPPORTED`` for an ``if``
-            nested deeper than ``qhubsim.ir.MAX_IF_NESTING``. A noise error
-            carries the annotation's ``loc``; the IR holds no other source positions.
-        InternalError: If an op is of a type the IR does not define
-            (``INTERNAL_INVARIANT``).
+            ``CIRCUIT_CONDITION`` or ``CIRCUIT_NOISE`` for the matching rule;
+            ``CIRCUIT_EXPRESSION`` for a global phase or matrix entry that is not finite;
+            ``CIRCUIT_GATE_DEFINITION`` for a matrix that is not unitary;
+            ``CIRCUIT_UNSUPPORTED`` for an ``if`` nested too deep. Only noise errors
+            carry a source location.
+        InternalError: ``INTERNAL_INVARIANT`` if an operation is not an IR type.
     """
     n, c = circuit.num_qubits, circuit.num_clbits
     if n < 1:

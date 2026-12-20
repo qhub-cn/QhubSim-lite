@@ -93,16 +93,17 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 DM_MAX_CHANNEL_QUBITS = 3
-"""Widest channel applied as its superoperator: 3 qubits, a 64 x 64 matrix on 6 batch
-qubits. A wider depolarizing channel runs by its affine mix (module docstring); any other
+"""Widest channel applied as its superoperator, in qubits (3, a 64 x 64 matrix on 6 batch
+qubits). A wider depolarizing channel runs by its affine mix (module docstring); any other
 wider one is refused (``ENGINE_FEATURE_UNSUPPORTED``). The package's other channels are no
 wider (``@noise.kraus`` takes 1 to 3 qubits)."""
 
 DM_FUSION_CAP = 4
-"""The widest fused block of a ``density_matrix`` run: the width the run resolves (``fusion``
-given, or the backend's default ``engine.DEFAULT_FUSION_WIDTH``) capped at 4. A fused block is
-applied twice here (to the ket and the bra qubits). ``metadata.fusion_width`` records the
-capped width."""
+"""Cap on the fusion width of a ``density_matrix`` run (4).
+
+The engine takes the smaller of this and the width the run resolves (``fusion`` given, or the
+backend's ``qhubsim.engine.DEFAULT_FUSION_WIDTH``); ``metadata.fusion_width`` records the
+result. A fused block is applied twice here, to the ket and to the bra qubits."""
 
 
 class Mix(NamedTuple):
@@ -250,12 +251,13 @@ def lower(circuit: Circuit, width: int) -> Program:
         width: The fusion width (0 = no merging).
 
     Returns:
-        The ``Program``: its steps in order, and the counts of fused unitary blocks
-        and channel occurrences.
+        The ``Program`` with its steps in order and the counts of fused unitary blocks and
+        channel occurrences.
 
     Raises:
         EngineError: From ``lower_channel``, for a channel the route cannot apply.
-        InternalError: An op a static circuit cannot hold (``reset``, ``if``).
+        InternalError: ``INTERNAL_INVARIANT`` for an op a static circuit cannot hold
+            (``reset``, ``if``).
     """
     n = circuit.num_qubits
     steps: list[Block | Mix] = []
@@ -349,8 +351,9 @@ def run_density_matrix(circuit: Circuit, opts: RunOptions, backend: Backend, wid
             (``engine._terminal_clbit_map``).
 
     Returns:
-        The counts (sampled with ``opts.seed``, as the ``state_vector`` route), no state
-        vector, the circuit's fused unitary blocks and one "trajectory": the one exact walk.
+        The counts (sampled with ``opts.seed``, as the ``state_vector`` route; empty when no
+        clbit is measured), no state vector, the number of fused unitary blocks and
+        ``trajectories = 1``, the one exact walk.
 
     Raises:
         EngineError: From ``lower``, for a channel the route cannot apply.

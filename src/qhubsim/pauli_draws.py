@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pauli-channel draws for the tableau routes, bit-packed across shots.
 
-A draw gives a channel occurrence's Pauli string for every shot of a chunk at once.
-
 NumPy only, host side. ``pauli_words`` is the draw both tableau routes make (the static
 ``stabilizer`` sampler in ``qhubsim.clifford``, the per-shot tableaux in
 ``qhubsim.clifford_dynamic``); ``splitmix`` also gives the dynamic route its
@@ -10,7 +8,7 @@ outcome coins.
 
 Channel draws
 -------------
-``pauli_words`` draws a channel occurrence's string for a whole chunk of shots,
+``pauli_words`` draws a channel occurrence's Pauli string for every shot of a chunk at once,
 bit-sliced: first the shots it *hits* (any string but the identity), each with probability
 ``p`` (the channel's non-identity weight) to a resolution of 2^-64 (``bernoulli_words``:
 exactly ``p`` for ``p >= 2^-12``, the float64's own bits, else ``p`` rounded down to a multiple
@@ -55,17 +53,19 @@ _CODE_X = np.array([0, 1, 1, 0], dtype=np.uint8)
 _CODE_Z = np.array([0, 0, 1, 1], dtype=np.uint8)
 
 HIT_BYTES = 64
-"""Bytes per hit shot of a channel draw's working arrays (``pauli_words``), counted once
-per shot of a noisy chunk. The peak is about 40 bytes per hit while the hash runs (the hit's
-word, lane bit and shot index, and the finaliser's array and one temporary, 8 bytes each; it
-works in place) and 40 + k while a k-qubit channel's codes are built (k <= 10, so at most 50);
-each array is freed as soon as it is used. ``tests/test_clifford.py`` measures a 10-qubit
-depolarizing channel that hits every shot."""
+"""Bytes budgeted per shot of a noisy chunk for a channel draw's working arrays (64).
+
+``pauli_words`` allocates them per hit shot. The peak is about 40 bytes per hit while the
+hash runs (the hit's word, lane bit and shot index, and the finaliser's array and one
+temporary, 8 bytes each) and 40 + k while a k-qubit channel's codes are built (k <= 10, so at
+most 50); each array is freed as soon as it is used. ``tests/test_clifford.py`` measures a
+10-qubit depolarizing channel that hits every shot."""
 
 MIX_CACHE_BYTES = 16
-"""Bytes per shot of a chunk that its ``CounterMix`` holds at most: 64 bit planes of one
-word per 64 shots, and one word per shot. Counted beside ``HIT_BYTES`` by the tableau
-routes' byte models."""
+"""Most bytes per shot of a chunk that its ``CounterMix`` holds (16).
+
+64 bit planes of one word per 64 shots, and one word per shot. Counted beside ``HIT_BYTES``
+by the tableau routes' byte models."""
 
 
 def splitmix(key: Any, counter: np.ndarray) -> np.ndarray:
@@ -136,7 +136,8 @@ def stream_hash(key: Any, counter: np.ndarray) -> np.ndarray:
         counter: The draw numbers, a uint64 array (or anything that converts to one).
 
     Returns:
-        A uint64 array of ``counter``'s shape: ``mix(key ^ mix(counter))``.
+        A uint64 array of ``counter``'s shape holding ``mix(key ^ mix(counter))``, ``mix``
+        the splitmix64 finaliser of its argument plus the golden increment.
     """
     m = _mix(counter)
     m ^= np.uint64(key)
@@ -190,7 +191,7 @@ class CounterMix:
         self._shots: np.ndarray | None = None
 
     def plane(self, i: int) -> np.ndarray:
-        """``mix(64 w + i)`` for the chunk's words w, ``(words,)`` uint64 (read-only use).
+        """``mix(64 (first / 64 + w) + i)`` for the chunk's words w, uint64 (read-only use).
 
         Args:
             i: The bit plane, 0 to 63.
@@ -208,7 +209,7 @@ class CounterMix:
         return got
 
     def shots(self) -> np.ndarray:
-        """``mix(s)`` for the chunk's shots s, ``(count,)`` uint64 (read-only use).
+        """``mix(s)`` for the chunk's shots s from ``first``, uint64 (read-only use).
 
         Returns:
             The cached array, shape ``(count,)``, made on the first call; callers must not
@@ -293,15 +294,15 @@ def hit_law(channel: PauliChannel) -> tuple[float, Callable[[np.ndarray], np.nda
     """The channel's non-identity weight, and the map from a hit shot's uniform to its string.
 
     A depolarizing channel draws uniformly over its 4^k - 1 non-identity strings (base-4
-    digit j on qubit j); another channel by the weights of its non-identity strings, a
+    digit j on ``qubits[j]``); another channel by the weights of its non-identity strings, a
     string of weight 0 never.
 
     Args:
         channel: The Pauli channel, on k qubits.
 
     Returns:
-        ``(p, pick)``: ``p``, the probability that a shot is hit, at most 1; ``pick(u)``,
-        which maps the hit shots' uniforms in [0, 1) (float64, ``(hits,)``) to their
+        The pair ``(p, pick)`` of the probability ``p`` that a shot is hit, at most 1, and
+        ``pick(u)``, which maps the hit shots' uniforms in [0, 1) (float64, ``(hits,)``) to their
         strings' Pauli codes, uint8 ``(hits, k)``, 0 I 1 X 2 Y 3 Z, column j on the
         channel's ``qubits[j]``.
 
@@ -380,10 +381,10 @@ def pauli_words(channel: PauliChannel, keys: np.ndarray, first: int, count: int,
             counters here.
 
     Returns:
-        ``(x, z)``, each ``(k, ceil(count / 64))`` uint64: row j the channel's
-        ``qubits[j]``, lane t of word w shot ``first + 64 w + t`` (lanes past ``count`` are
-        0); a set bit in ``x`` (``z``) means the shot's Pauli on that qubit has an X (a Z)
-        part.
+        The pair ``(x, z)`` of uint64 arrays of shape ``(k, ceil(count / 64))`` with row j the
+        channel's ``qubits[j]`` and lane t of word w shot ``first + 64 w + t`` (lanes past
+        ``count`` are 0); a set bit in ``x`` (``z``) means the shot's Pauli on that qubit has an
+        X (a Z) part.
 
     Raises:
         InternalError: ``first`` is not a multiple of 64, or ``mix`` covers other shots

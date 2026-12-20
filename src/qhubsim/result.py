@@ -28,37 +28,24 @@ class Result:
     """Measurement counts, execution metadata and an optional final state vector.
 
     Returned by ``qhubsim.simulate`` and ``qhubsim.engine.run``. Instances compare
-    and hash by identity. ``to_dict`` and ``to_json`` produce the result record
-    described in ``docs/reference.md``.
+    and hash by identity.
 
     Attributes:
         counts: Outcome strings mapped to Python integer counts. Engine results have
             sorted keys, one character per classical bit, with bit 0 on the right.
             Counts sum to ``shots`` when measurements are present; otherwise this is
             ``{}`` for a state-vector-only run.
-        metadata: Run details. ``backend`` is ``"numpy"`` or ``"cupy"``; ``device`` names
-            the CPU or GPU used. ``requested_device`` appears when a stabilizer route
-            overrides an explicit GPU request. ``precision`` records the requested
-            amplitude dtype, ``"complex64"`` or ``"complex128"``. ``method`` is the
-            resolved method; ``dispatch_path`` is the route in ``qhubsim.engine.ROUTES``.
-            ``fusion_width`` is the selected cap, or 0 for no fusion. ``blocks`` counts
-            fused blocks, or Clifford gates on stabilizer routes; dynamic programs
-            count both bodies of each ``if`` once. ``trajectories`` records the route's
-            trajectory count. ``branches`` appears only on ``shot_branching`` and
-            counts final rows sampled. ``rows_per_chunk`` is the configured row cap
-            for ``batched_trajectory``, ``shot_branching`` and
-            ``batched_trajectory_dynamic``. ``noise_present`` reports noise annotations;
-            ``sampling_mode`` records the option even when the route ignores it.
-            Timings are in seconds: ``parse_time_s`` (0 for ``engine.run``),
-            ``fusion_time_s`` (fusion or lowering), ``compute_time_s`` (execution and
-            sampling) and ``total_time_s`` (the whole call).
+        metadata: How the run executed. ``backend`` is ``"numpy"`` or ``"cupy"``,
+            ``method`` the resolved method and ``dispatch_path`` the route, one of
+            ``qhubsim.engine.ROUTES``. Timings are in seconds: ``parse_time_s``,
+            ``fusion_time_s``, ``compute_time_s`` and ``total_time_s``.
+            ``docs/reference.md`` lists every key.
         statevector: Final state before terminal measurement, including global phase,
             as a NumPy array of the run's complex dtype. Index bit q corresponds to
             qubit q. Defaults to ``None`` and is populated only when requested.
         seed: Random seed used for the run. Defaults to 0 when constructed directly.
         shots: Requested number of samples. Defaults to 0 when constructed directly.
         input_file: Source file path, or ``None`` (default) for text or a parsed circuit.
-        engine: Backend name from ``metadata``, or an empty string if absent.
     """
 
     counts: dict[str, int]
@@ -82,10 +69,8 @@ class Result:
 
         Returns:
             A new dictionary with ``qhubsim_version``, ``status`` (``"ok"``), ``engine``,
-                ``seed``, ``shots``, ``compute_time_s``, ``counts`` and ``metadata``.
-                ``input_file`` follows ``shots`` when it is not ``None``.
-                ``compute_time_s`` defaults to 0.0 when absent from metadata. Counts are
-                copied with sorted keys and integer values; metadata is a shallow copy.
+                ``seed``, ``shots``, ``compute_time_s``, ``counts`` with sorted keys and
+                ``metadata``. ``input_file`` follows ``shots`` when it is not ``None``.
                 The state vector is omitted.
         """
         from . import __version__  # here, not at import time: the package imports this module

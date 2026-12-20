@@ -132,6 +132,9 @@ def expectation(state: Array, pauli: str) -> float:
 - `Returns:` (or `Yields:`) is present unless the function returns `None`.
 - `Raises:` lists every exception the function raises itself, with the condition.
 - A class documents its constructor arguments and its public fields under `Attributes:`.
+- A property is documented once, by its own docstring, not also under `Attributes:`.
+- A constant's docstring says what it holds, since the site leaves the value out. Its first
+  line has no colon outside a literal: what precedes one is rendered as a type.
 
 ruff enforces the sections (`D`, `D417`, `DOC201`, `DOC402`), and the API reference of the
 site is built from them.

@@ -1,30 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The intermediate representation: what the parser produces and the engine runs.
+"""Represent a circuit as the operations the parser produces and the engine runs.
 
-A ``Circuit`` is a tuple of ops over one global qubit index space and one global clbit
-index space (multi-register declarations flatten in declaration order). An op is one of:
+A ``Circuit`` holds a tuple of operations over global qubit and classical-bit indices;
+registers are flattened in declaration order. An operation is one of:
 
-* ``Gate``: a unitary given by its dense matrix; index bit i of the matrix is ``qubits[i]``
-  (LSB first).
-* ``Measure``: one qubit into one clbit.
-* ``Reset``: collapse one qubit and return it to |0>.
-* ``Barrier``: a fence for fusion; no effect on the state.
-* ``IfElse``: classical feedback, ``then_ops`` when ``cond`` holds, else ``else_ops``;
-  nests. The structured node suits the row-batch engine, which applies a branch to the rows
-  whose classical bits satisfy the condition.
+* ``Gate``: a unitary given by its dense matrix. Matrix index bit i is ``qubits[i]``.
+* ``Measure``: one qubit read into one classical bit.
+* ``Reset``: one qubit returned to |0>.
+* ``Barrier``: a boundary for gate fusion, with no effect on the state.
+* ``IfElse``: ``then_ops`` when ``cond`` holds, otherwise ``else_ops``. Nodes may nest.
 
-``noise`` on a Gate or Measure is the tuple of ``@noise.*`` annotations attached to it
-(their type is ``qhubsim.noise``'s); empty for a noiseless op.
-
-Every class is a frozen dataclass. Those that hold an array, or may (Gate its matrix,
-Measure its noise annotations, IfElse and Circuit their ops), compare and hash by identity
-(``eq=False``): a NumPy array has no truth value under ``==`` and is unhashable. Condition,
-Reset and Barrier hold integers only and compare by value. Constructors normalise sequences
-to tuples and a matrix to a read-only complex128 ndarray. A gate matrix that is not an
-array of numbers, or of the wrong shape, raises
-``qhubsim.errors.CircuitError`` (a hand-built gate's mistake); a condition
-relation outside ``RELATIONS`` raises ``qhubsim.errors.InternalError``. The
-other checks a user can trigger are the validator's (with source locations, the parser's).
+Every class is a frozen dataclass. Constructors store sequences as tuples and a gate
+matrix as a read-only complex128 array. ``Condition``, ``Reset`` and ``Barrier`` compare
+by value; the classes that hold arrays or operations compare and hash by identity.
+Constructors check only a gate matrix's type and shape and a condition's relation;
+``qhubsim.validate.validate`` checks everything else.
 """
 
 from __future__ import annotations
@@ -41,11 +31,13 @@ if TYPE_CHECKING:
     from qhubsim.noise import NoiseAnnotation
 
 RELATIONS = ("==", "!=", "<", "<=", ">", ">=")
-"""The comparison operators a ``Condition`` takes."""
+"""Comparison operators accepted by ``Condition.rel``."""
 
 MAX_IF_NESTING = 256
-"""Deepest nesting of an ``IfElse`` in the bodies of enclosing ones: the parser refuses
-an ``if`` nested deeper (``qasm3.parser``), the validator a hand-built circuit."""
+"""Deepest accepted nesting of ``if`` statements, 256.
+
+The parser and ``qhubsim.validate.validate`` both refuse a deeper one.
+"""
 
 
 def _set(obj: object, name: str, value: object) -> None:
@@ -62,22 +54,19 @@ def _set(obj: object, name: str, value: object) -> None:
 def frozen_matrix(value: object) -> np.ndarray:
     """Return ``value`` as a read-only complex128 array, copying only when needed.
 
-    A read-only complex128 array comes back as a read-only view (no copy); anything else as
-    a read-only copy. A copy cannot change afterwards. A view is only as fixed as what it
-    views: a read-only view of a writable array still changes when that array is written.
-    The arrays given here read-only are made read-only by their builders
-    (``qhubsim.gates``, the parser's composed matrices, fusion's blocks) and
-    nothing keeps a writable handle on them; a caller that passes a read-only view of an
-    array it still writes must pass a copy instead.
-
-    A ``value`` NumPy cannot convert to complex128 raises NumPy's ``TypeError`` or
-    ``ValueError``, which ``Gate`` reports as ``CIRCUIT_GATE_DEFINITION``.
+    A read-only complex128 array is returned as a read-only view; anything else is
+    copied. A view still changes if its base array is written through another handle,
+    so pass a copy of an array that will be modified later.
 
     Args:
         value: An array or nested sequence of numbers.
 
     Returns:
-        A read-only complex128 ndarray of ``value``'s shape.
+        A read-only complex128 array of ``value``'s shape.
+
+    Raises:
+        TypeError: NumPy cannot convert ``value`` to complex128.
+        ValueError: NumPy cannot convert ``value`` to complex128.
     """
     a: np.ndarray = np.asarray(value, dtype=np.complex128)
     a = a.view() if not a.flags.writeable else a.copy()
@@ -98,12 +87,11 @@ class Gate:
 
     Attributes:
         name: Label used in diagnostics and metadata.
-        qubits: Qubit indices, stored as a tuple of integers. Matrix index bit i
+        qubits: Qubit indices. Matrix index bit i
             corresponds to ``qubits[i]``, least significant bit first.
         matrix: Read-only complex128 array of shape ``(2**k, 2**k)``, where
             ``k = len(qubits)``.
-        noise: Noise annotations applied in order after the gate, on its qubits.
-            Stored as a tuple; defaults to ``()``.
+        noise: Noise annotations applied in order after the gate, on its qubits. Defaults to ``()``.
 
     Raises:
         CircuitError: ``CIRCUIT_GATE_DEFINITION`` if the matrix cannot be converted
@@ -142,10 +130,9 @@ class Measure:
     The measurement replaces the classical bit's previous value.
 
     Attributes:
-        qubit: Index of the measured qubit, stored as an integer.
-        clbit: Index of the classical bit receiving the outcome, stored as an integer.
-        noise: One-qubit noise annotations applied in order before measurement.
-            Stored as a tuple; defaults to ``()``.
+        qubit: Index of the measured qubit.
+        clbit: Index of the classical bit receiving the outcome.
+        noise: One-qubit noise annotations applied in order before measurement. Defaults to ``()``.
     """
 
     qubit: int
@@ -165,7 +152,7 @@ class Reset:
     Any reset makes the circuit dynamic.
 
     Attributes:
-        qubit: Index of the qubit to reset, stored as an integer.
+        qubit: Index of the qubit to reset.
     """
 
     qubit: int
@@ -182,7 +169,7 @@ class Barrier:
     of which qubits it names. Gates are not moved across it.
 
     Attributes:
-        qubits: Indices named by the barrier, stored as a tuple of integers.
+        qubits: Qubit indices named by the barrier.
     """
 
     qubits: tuple[int, ...]
@@ -201,10 +188,10 @@ class Condition:
 
     Attributes:
         rel: One of ``"=="``, ``"!="``, ``"<"``, ``"<="``, ``">"`` or ``">="``.
-        bits: Classical-bit indices, stored as a tuple of integers in least-to-most
+        bits: Classical-bit indices in least-to-most
             significant order. Validation requires a nonempty tuple of distinct,
             in-range indices.
-        value: Comparison value, stored as a Python integer. Validation requires
+        value: Comparison value. Validation requires
             ``0 <= value < 2**len(bits)``.
 
     Raises:
@@ -232,8 +219,8 @@ class IfElse:
 
     Attributes:
         cond: Condition evaluated on the circuit's classical bits.
-        then_ops: Operations run when the condition is true, stored as a tuple.
-        else_ops: Operations run when the condition is false, stored as a tuple.
+        then_ops: Operations run when the condition is true.
+        else_ops: Operations run when the condition is false.
     """
 
     cond: Condition
@@ -246,18 +233,15 @@ class IfElse:
 
 
 Op: TypeAlias = Gate | Measure | Reset | Barrier | IfElse
-"""Any element of ``Circuit.ops``."""
+"""Any operation: ``Gate``, ``Measure``, ``Reset``, ``Barrier`` or ``IfElse``."""
 
 
 def else_chain(node: IfElse) -> list[IfElse]:
     """List ``node`` and the ``else if`` links that follow it, in order.
 
-    The parser stores ``if (a) A else if (b) B else C`` as an IfElse whose ``else_ops`` is the
-    next IfElse alone; each link here is the previous one's ``else_ops`` when that is a lone
-    IfElse, and the last link's ``else_ops`` is the chain's final else body. Code that walks
-    the op tree loops over this list rather than recursing into ``else_ops``, so a chain of
-    any length stays off the Python stack; only true nesting, which the parser and the
-    validator bound at ``MAX_IF_NESTING``, recurses.
+    A link follows when the previous node's ``else_ops`` is a single ``IfElse``. The last
+    link's ``else_ops`` is the final ``else`` body. Walking this list instead of recursing
+    into ``else_ops`` keeps a long chain off the Python stack.
 
     Args:
         node: The first ``if`` of the chain.
@@ -305,14 +289,12 @@ class Circuit:
     assigns register indices in declaration order.
 
     Attributes:
-        num_qubits: Number of qubits, stored as an integer.
-        num_clbits: Number of classical bits, stored as an integer.
-        ops: Operations in program order, stored as a tuple.
-        global_phase: Accumulated global phase in radians, stored as a float.
-            Defaults to 0.0. The parser reduces the phase to [-π, π] as it accumulates;
+        num_qubits: Number of qubits.
+        num_clbits: Number of classical bits.
+        ops: Operations in program order.
+        global_phase: Accumulated global phase in radians. Defaults to 0.0. The parser
+            reduces the phase to [-π, π] as it accumulates;
             direct construction does not reduce it.
-        has_noise: Whether any gate or measurement carries noise, including in branches.
-        is_dynamic: Whether execution requires feedback, reset or reuse of a measured qubit.
     """
 
     num_qubits: int

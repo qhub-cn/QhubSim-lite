@@ -48,11 +48,12 @@ Host side, NumPy complex128. The channels, their positional arguments and operat
      - the user's operators (below)
 
 A depolarizing channel's identity string has weight ``1 - (4^k-1)p/4^k`` and each other
-string ``p/4^k`` (Aer's ``depolarizing_error(p, k)``). Phase damping's ``q`` is
-``(1-√(1-γ))/2``. Amplitude damping with γ = 0 is the identity, a mixed_unitary channel.
-Reset's operators are ``√(1-p1-p2) I``, ``√p1 |0><0|``, ``√p1 |0><1|``, ``√p2 |1><0|`` and
-``√p2 |1><1|``. A ``kraus`` channel takes 1 to 3 qubits and its operators must satisfy
-Σ K†K = I within 1e-6.
+string ``p/4^k``, for ``p`` in ``[0, 4^k/(4^k-1)]``. The other rates lie in [0, 1], and
+``p1 + p2 (+ p3)`` may not exceed 1. γ is the damping channels' ``probability``; phase
+damping's ``q`` is ``(1-√(1-γ))/2``. Amplitude damping with γ = 0 is the identity, a
+mixed_unitary channel. Reset's operators are ``√(1-p1-p2) I``, ``√p1 |0><0|``,
+``√p1 |0><1|``, ``√p2 |1><0|`` and ``√p2 |1><1|``. A ``kraus`` channel takes 1 to 3 qubits and
+its operators must satisfy Σ K†K = I within 1e-6.
 
 Operator index bit i acts on the op's ``qubits[i]``, as a gate matrix does; a depolarizing
 branch index's base-4 digit j is the Pauli (0 I, 1 X, 2 Y, 3 Z) on ``qubits[j]``. A channel
@@ -89,22 +90,25 @@ NOISE_KINDS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "reset": ("p1", "p2"),
     "kraus": (),                   # krauses=[...] only
 })
-"""Every channel kind and its positional argument order."""
+"""Each of the nine channel kinds mapped to its positional argument names, in order
+(``"pauli"`` to ``("p1", "p2", "p3")``); read-only. ``"kraus"`` has none."""
 
 MAX_NOISE_ARITY = 10
-"""Widest channel: a depolarizing ``bits`` must be in [1, 10]."""
+"""Widest channel, in qubits (10); a depolarizing ``bits`` must be in [1, 10]."""
 MAX_KRAUS_ARITY = 3
-"""Widest ``@noise.kraus`` channel."""
+"""Widest ``@noise.kraus`` channel, in qubits (3)."""
 MAX_BUILT_DEPOLARIZING = 6
-"""Widest depolarizing channel whose 4^k Pauli strings ``make_channel`` builds
-(4^6 matrices of 64 x 64 are 256 MiB); a wider one is returned without them."""
+"""Widest depolarizing channel, in qubits (6), whose 4^k Pauli strings ``make_channel``
+builds (4^6 matrices of 64 x 64 are 256 MiB); a wider one is returned without them."""
 KRAUS_CPTP_ATOL = 1e-6
-"""Largest ``|(Σ K†K - I)_ij|`` a Kraus list may show."""
+"""Largest ``|(Σ K†K - I)_ij|`` a Kraus list may show (1e-6)."""
 RATE_SUM_ATOL = 1e-9
-"""Slack on a sum of rates above 1."""
+"""How far a sum of rates (``pauli``'s ``p1 + p2 + p3``, ``reset``'s ``p1 + p2``) may exceed 1
+(1e-9)."""
 KRAUS_BRANCH_FLOOR = 1e-12
-"""A Kraus branch whose weight ``‖K ψ‖²`` is below this is never drawn: dividing by the
-square root of a vanishing weight would blow round-off up."""
+"""Smallest weight ``‖K ψ‖²`` at which a Kraus branch can be drawn (1e-12).
+
+Dividing by the square root of a smaller weight would blow round-off up."""
 
 _I = np.eye(2, dtype=np.complex128)
 _X = np.array([[0, 1], [1, 0]], dtype=np.complex128)
@@ -145,16 +149,14 @@ class NoiseAnnotation:
 class Channel:
     """A channel ready to sample.
 
-    ``kind`` is ``"mixed_unitary"``: ``ops`` are unitaries drawn with the state-independent
-    weights ``probs`` (summing to 1); or ``"kraus"``: ``ops`` are Kraus operators whose
-    branch weights ``‖K_i ψ‖²`` depend on the state (``probs`` is None). ``ops`` has shape
-    ``(m, 2^k, 2^k)`` for ``k = num_qubits``.
+    A ``"mixed_unitary"`` channel draws one of the unitaries ``ops`` with the
+    state-independent weights ``probs``; a ``"kraus"`` channel draws Kraus operator ``K_i``
+    with the state-dependent weight ``‖K_i ψ‖²``.
 
-    ``probability`` is the depolarizing ``p`` (None for the other kinds); its branch
-    weights are ``depolarizing_weights``. A depolarizing channel's ``ops`` and
-    ``probs`` (the 4^k Pauli strings and those weights) are None when it was built without
-    them (``make_channel(..., pauli_strings=False)``, or wider than
-    ``MAX_BUILT_DEPOLARIZING``).
+    A depolarizing channel (``"mixed_unitary"``) also carries its ``probability``, from
+    which ``depolarizing_weights`` gives its branch weights. Its ``ops`` and ``probs`` (the
+    4^k Pauli strings and their weights) are None when it was built without them
+    (``make_channel(..., pauli_strings=False)``, or wider than ``MAX_BUILT_DEPOLARIZING``).
 
     Attributes:
         name: The channel kind, a key of ``NOISE_KINDS``.
@@ -316,9 +318,10 @@ def depolarizing_weights(bits: int, probability: float) -> tuple[float, float]:
         probability: The depolarizing parameter ``p``; not checked here.
 
     Returns:
-        ``(identity, each)``: the identity string's weight ``1 - (4^k-1) p / 4^k`` (clamped at
-            0) and each of the other ``4^k - 1`` Pauli strings' ``p / 4^k``. They sum to 1 on
-            the channel's domain ``0 <= p <= 4^k / (4^k - 1)``.
+        The pair ``(identity, each)`` of the identity string's weight
+        ``1 - (4^k-1) p / 4^k`` (clamped at 0) and the weight ``p / 4^k`` of each of the other
+        ``4^k - 1`` Pauli strings. They sum to 1 on the channel's domain
+        ``0 <= p <= 4^k / (4^k - 1)``.
     """
     four_n = 4 ** bits
     return max(0.0, 1.0 - (four_n - 1) * probability / four_n), probability / four_n
@@ -391,7 +394,7 @@ def declared_width(name: str, args: Mapping[str, Any]) -> int:
 
     Raises:
         CircuitError: ``E_CIRCUIT_NOISE`` for a depolarizing ``bits`` that is missing, not a
-            number, or not a whole number in [1, 10].
+            number, or not a whole number in [1, ``MAX_NOISE_ARITY``].
     """
     if name == "depolarizing":
         return _integral_arity(_require(name, args, "bits"))
@@ -591,8 +594,7 @@ def make_channel(name: str, args: Mapping[str, Any], num_qubits: int, *,
 def check_annotation(name: str, args: Mapping[str, Any], num_qubits: int) -> None:
     """Every check ``make_channel`` makes, without building a depolarizing channel.
 
-    The declared width is checked first against the op's, then the arguments; a
-    depolarizing channel is only rate-checked, never built.
+    The declared width is checked first against the op's, then the arguments.
 
     Args:
         name: The channel kind.
@@ -601,6 +603,7 @@ def check_annotation(name: str, args: Mapping[str, Any], num_qubits: int) -> Non
 
     Raises:
         CircuitError: ``E_CIRCUIT_NOISE``, as ``make_channel``.
+        InternalError: As ``make_channel``.
     """
     _check_kind(name)
     declared = _check_declared(name, args, num_qubits)

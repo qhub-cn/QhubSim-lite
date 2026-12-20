@@ -26,10 +26,7 @@ from .errors import EngineError, UsageError
 _log = logging.getLogger(__name__)
 
 DEVICES = ("auto", "cpu", "gpu")
-"""Accepted device choices: ``"auto"``, ``"cpu"`` and ``"gpu"``.
-
-``check_device`` normalizes case and surrounding whitespace.
-"""
+"""Accepted device choices, ``"auto"``, ``"cpu"`` and ``"gpu"``."""
 
 _INSTALL_HINT = (
     "install the CuPy wheel for your GPU stack: cupy-cuda12x or cupy-cuda13x (NVIDIA), or "
@@ -66,7 +63,6 @@ class Backend:
         xp: Array module, ``numpy`` or ``cupy``.
         name: Backend name, ``"numpy"`` or ``"cupy"``.
         device: ``"cpu"``, ``"cuda:<id> <name>"`` or ``"hip:<id> <name>"``.
-        pools_memory: Whether the backend is CuPy, whose allocator caches memory.
     """
 
     xp: ModuleType = field(repr=False)
@@ -75,7 +71,7 @@ class Backend:
 
     @property
     def pools_memory(self) -> bool:
-        """Report whether the backend uses CuPy's memory pool.
+        """Report whether the backend is CuPy, whose allocator caches freed memory.
 
         Returns:
             ``True`` when ``name`` is ``"cupy"``; ``False`` otherwise.
@@ -165,7 +161,7 @@ def get_backend(device: str = "auto") -> Backend:
 
     Args:
         device: ``"auto"`` (default) uses a GPU if available, otherwise the CPU.
-            ``"cpu"`` requires NumPy; ``"gpu"`` requires CuPy. Case and surrounding
+            ``"cpu"`` selects NumPy; ``"gpu"`` requires CuPy. Case and surrounding
             whitespace are ignored.
 
     Returns:

@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-"""OpenQASM 3 parser: tokens -> ``qhubsim.ir.Circuit``.
+"""Parse OpenQASM 3 text into a ``qhubsim.ir.Circuit``.
 
-A recursive-descent parser for the dialect ``docs/qasm3.md`` describes. It emits the
-structured IR of ``qhubsim.ir``, in this form:
+``docs/qasm3.md`` describes the accepted dialect. Statements map to operations as follows:
 
-* ``if``/``else`` is an ``qhubsim.ir.IfElse`` node; an ``else if`` chain is an ``IfElse``
-  whose ``else_ops`` is the next ``IfElse``.
-* A measure, reset or barrier statement over n qubits is n one-qubit ops (one Barrier).
-  Readout noise on a one-qubit measure sits on the ``qhubsim.ir.Measure``. A
-  channel on a measure of several qubits spans all of them (it must: a channel spans
-  exactly its op's qubits), so it is emitted as an identity ``qhubsim.ir.Gate``
-  named ``id`` carrying the channel, right before the measures: measure noise acts before
-  the readout, so the two are the same channel at the same point.
-* A custom gate called without modifiers and without noise is inlined: its body's gates are
-  emitted on the call-site qubits, so a call is the same op stream as its expansion written
-  out. A modified call, a call carrying ``@noise.*`` and a call whose expansion passes
-  ``MAX_INLINE_EXPANSION`` gates are one Gate holding the composed matrix. A body's ``gphase``
-  is a factor of a composed matrix; inlined, it adds to the circuit's global phase. A
-  definition of a built-in name that is the built-in up to a global phase is called as the
-  built-in, its phase added the same way.
-* ``gphase(γ)`` and a modified gphase with no control add γ to ``Circuit.global_phase``
-  at top level, the sum reduced to [-π, π] as it accumulates; inside an ``if`` body a
-  global phase is unobservable and dropped.
-* After parsing, a static circuit's classical bit written by two measures keeps its last
-  write: the overwritten Measure is dropped, its noise checked first.
+* ``if``/``else`` becomes an ``IfElse``. An ``else if`` chain stores the next ``IfElse``
+  alone in ``else_ops``.
+* A ``measure`` or ``reset`` over n qubits becomes n one-qubit operations. A ``barrier``
+  becomes one ``Barrier``.
+* Noise on a one-qubit ``measure`` is stored on the ``Measure``. Noise on a measure of
+  several qubits becomes an identity ``Gate`` named ``id`` that carries the channel,
+  placed before the measurements.
+* A custom gate called without modifiers or noise is inlined at the call site. A call
+  with a modifier or ``@noise``, or one that expands to more than
+  ``MAX_INLINE_EXPANSION`` gates, becomes one ``Gate`` holding the composed matrix.
+* A top-level ``gphase`` adds to ``Circuit.global_phase``, kept in [-π, π]. A ``gphase``
+  in a gate body multiplies a composed matrix, or adds to the global phase when the call
+  is inlined. Inside an ``if`` body a global phase is unobservable and is dropped.
+* A redefinition of a built-in that equals it up to a global phase is called as the
+  built-in.
+* In a static circuit, only the last measurement written to each classical bit is kept.
 
-Every error in the source is a ``qhubsim.errors.CircuitError`` located at the
-offending token as ``file:line:col``.
+Errors are ``qhubsim.errors.CircuitError`` with a ``file:line:column`` location.
 """
 
 from __future__ import annotations
@@ -86,12 +80,14 @@ from qhubsim.qasm3.lexer import (
 _log = logging.getLogger("qhubsim.qasm3")
 
 MAX_REGISTER_TOTAL = 4096
-"""Most qubits (and, separately, bits) a register and the whole circuit may declare."""
+"""Most qubits a circuit may declare, 4096. Classical bits have the same limit."""
 MAX_GATE_EXPANSION_DEPTH = 64
-"""Deepest chain of custom-gate expansions."""
+"""Deepest accepted chain of custom gates calling custom gates, 64."""
 MAX_INLINE_EXPANSION = 1 << 14
-"""Most gates one inlined custom-gate call may expand to; a larger one is one composed
-Gate."""
+"""Most gates an inlined custom-gate call may expand to, 16384.
+
+A larger call becomes one ``Gate`` holding the composed matrix.
+"""
 MAX_COMPOSITION_WORK = 1 << 38
 """Complex multiply-adds composing one call's body into its matrix may cost. A modifier's own
 products (``pow``'s squarings and its order search, ``qhubsim.gates.power``) are not
@@ -101,17 +97,23 @@ MIN_COMPOSITION_CHARGE = 1 << 14
 MAX_GATE_MEMO_BYTES = 64 << 20
 """Bytes of composed custom-gate matrices kept for reuse."""
 MAX_MODIFIED_QUBITS = 10
-"""Widest gate a modifier builds or a custom gate defines."""
+"""Widest gate a modifier may build or a ``gate`` statement may define, 10 qubits."""
 
 STDGATES_INC = frozenset({
     "p", "x", "y", "z", "h", "s", "sdg", "t", "tdg", "sx", "rx", "ry", "rz", "cx", "cy", "cz", "cp",
     "crx", "cry", "crz", "ch", "swap", "ccx", "cswap", "cu", "CX", "phase", "cphase", "id", "u1",
     "u2", "u3"})
-"""The gates OpenQASM 3's ``stdgates.inc`` declares (openqasm/openqasm commit 4ca1d793833b24a1,
-the copy qiskit 2.5.2 vendors). ``CX`` and ``cphase`` are not built-ins here."""
+"""Gate names declared by OpenQASM 3's ``stdgates.inc``.
+
+Taken from openqasm/openqasm commit 4ca1d793833b24a1. ``CX`` and ``cphase`` are in this
+set but are not built-in gates of this package.
+"""
 REDEFINABLE = frozenset(n for n in STDGATES if n not in STDGATES_INC and n != "U")
-"""The built-ins a ``gate`` statement may define: ``sxdg``, ``ecr``, ``u``,
-``toffoli``, ``fredkin``. ``U`` is the language's own gate and stays reserved."""
+"""Built-in gate names a ``gate`` statement may redefine.
+
+These are ``sxdg``, ``ecr``, ``u``, ``toffoli`` and ``fredkin``, the built-ins outside
+``stdgates.inc``. ``U`` stays reserved.
+"""
 BUILTIN_DEFINITION_TOL = 1e-12
 """When such a definition is the built-in: its matrix M has ``M B^H`` within this of
 ``e^{i phi} I``, relative in the Frobenius norm (``|A - T| <= tol * min(|A|, |T|)``), B the

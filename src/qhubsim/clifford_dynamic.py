@@ -3,43 +3,40 @@
 
 A dynamic circuit (``if``/``else``, ``reset``, a qubit used after its measurement) whose gates
 are all Clifford and whose channels are all Pauli runs one Aaronson-Gottesman tableau per
-shot, the shots advanced in lockstep, on the host in NumPy. This is the second half of
-``qhubsim.clifford``, whose tables and row algebra it uses, with the channel draws of
-``qhubsim.pauli_draws``.
+shot, the shots advanced in lockstep, on the host in NumPy. It uses the tables and row
+algebra of ``qhubsim.clifford`` and the channel draws of ``qhubsim.pauli_draws``.
 
 The program
 -----------
 ``lower_dynamic`` takes the flat program of the state-vector dynamic routes
 (``dynamic._lower`` at fusion width 0: one block per gate, an ``if`` as forward jumps, terminal
 measurements deferred to the end) and gives each gate block its conjugation table
-(``qhubsim.clifford.clifford_table`` of the block's matrix,
-``qhubsim.clifford.block_matrix``: the matrix the route planner tested, through
-``qhubsim.clifford.gate_table``) and each channel its Pauli form, keeping every
-position, so the jump targets hold.
+(``qhubsim.clifford.clifford_table`` of ``qhubsim.clifford.block_matrix``, the matrix the
+route planner tested) and each channel its Pauli form. Every instruction keeps its position,
+so the jump targets hold.
 
 Lockstep and masks
 ------------------
 A chunk of shots walks the program once, position by position (every jump goes forward). The
 shots at a position run its instruction together: all of them, or those a mask selects once an
-``if`` has sent the others elsewhere, so an ``if`` body runs under its condition's mask and no
-gate loops over shots in Python. Conditions are read off the shots' clbits by
-``dynamic._holds``; a measurement writes its clbit (the last write wins) and cancels the
-clbit's deferred read; a deferred measurement records the qubit the clbit reads at the end,
-where every deferred qubit is measured on every shot.
+``if`` has sent the others elsewhere, so no gate loops over shots in Python. Conditions are
+read off the shots' clbits by ``dynamic._holds``. A measurement writes its clbit (the last
+write wins) and cancels the clbit's deferred read; a deferred measurement records the qubit
+the clbit reads at the end, where every deferred qubit is measured on every shot.
 
 One x/z tableau while the shots agree
 -------------------------------------
-The x/z bits of a tableau change with Clifford gates and with random measurements, never with
-an outcome: a random measurement's pivot, row products and new row depend on x/z alone, the
-outcome lives in the signs. Pauli gates and Pauli channels change signs only. So a chunk keeps
-ONE x/z tableau, ``(2n, W)`` words, with per-shot signs bit-packed across shots (``(2n,
-ceil(S/64))`` uint64, lane t of a word being shot t), for as long as every operation that ran on
-part of the shots only (under a mask) was a Pauli gate, a channel, or a measurement or reset of
-a qubit whose outcome is certain. The first masked operation that would change x/z on part of
-the shots, a non-Pauli gate or a measurement or reset of an uncertain qubit, switches the chunk
-to the *full batch*: x and z ``(S, 2n, W)`` and signs ``(S, 2n)`` uint8, a tableau per shot,
-measured with each shot's own pivot row in one gather. Teleportation, repetition-code
-syndromes and Pauli corrections stay on the shared x/z.
+The x/z bits of a tableau change with non-Pauli Clifford gates and with random measurements,
+never with an outcome: a random measurement's pivot, row products and new row depend on x/z
+alone, the outcome lives in the signs. Pauli gates and Pauli channels change signs only. So a
+chunk keeps one x/z tableau, ``(2n, W)`` words, with per-shot signs bit-packed across shots
+(``(2n, ceil(S/64))`` uint64, lane t of a word being shot t), for as long as every operation
+that ran on part of the shots only (under a mask) was a Pauli gate, a channel, or a
+measurement or reset of a qubit whose outcome is certain. The first masked operation that
+would change x/z on part of the shots, a non-Pauli gate or a measurement or reset of an
+uncertain qubit, switches the chunk to the *full batch*: x and z ``(S, 2n, W)`` and signs
+``(S, 2n)`` uint8, a tableau per shot, measured with each shot's own pivot row in one gather.
+Teleportation, repetition-code syndromes and Pauli corrections stay on the shared x/z.
 
 Randomness and chunks
 ---------------------
@@ -48,13 +45,13 @@ deferred reads follow its columns) draws for shot s bit s % 64 of ``splitmix(key
 K + j)``, K the columns and deferred reads together, ``key`` the outcome stream's seed. A
 channel occurrence draws with ``qhubsim.pauli_draws.pauli_words`` from its own two seeds.
 Every draw belongs to its shot, so the counts of a seed are the same in any chunking and in
-either form (shared or full): a random outcome is its coin in both, a certain one is fixed by
-the shot's state. Chunks are multiples of 64 shots, as many as fit
-``STABILIZER_DYNAMIC_CHUNK_BYTES`` and the host's free memory (``chunk_shots``).
+either form (shared or full). A chunk holds a multiple of 64 shots (the last one the
+remainder), as many as fit ``STABILIZER_DYNAMIC_CHUNK_BYTES`` and the host's free memory
+(``chunk_shots``).
 
 Cost per chunk on the shared x/z: a gate O(n) plus O(n S / 64) when it flips signs, a
 measurement O(n^2 / 64 + n S / 64), a channel O(n S / 64) plus O(1) per hit shot, a condition
-O(S); on the full batch every gate and measurement is O(S n) and O(S n^2 / 64).
+O(S); on the full batch a gate is O(S n) and a measurement O(S n^2 / 64).
 """
 
 from __future__ import annotations
@@ -92,11 +89,13 @@ from .pauli_draws import _ALL, _ONE, HIT_BYTES, MIX_CACHE_BYTES, CounterMix, pau
 _log = logging.getLogger(__name__)
 
 STABILIZER_DYNAMIC_CHUNK_BYTES = 1 << 28
-"""The budget of a chunk's per-shot arrays on the dynamic tableau: a chunk takes as many
-multiples of 64 shots as fit it and the host's free memory beside the shared tableau
-(``chunk_shots``), and never fewer than 64, so a chunk of 64 wide shots (the full batch
-of a large tableau) can exceed it; the resource guard counts those 64 (``dynamic_bytes``).
-The counts do not depend on it. Read at run time, so a test can lower it."""
+"""Byte budget, 256 MiB (``1 << 28``), of a chunk's per-shot arrays on the dynamic tableau.
+
+A chunk takes as many multiples of 64 shots as fit it and the host's free memory beside the
+shared tableau (``chunk_shots``), and never fewer than 64, so a chunk of 64 wide shots (the
+full batch of a large tableau) can exceed it; the resource guard counts those 64
+(``dynamic_bytes``). The counts do not depend on it. Read at run time, so a test can lower
+it."""
 
 _SHARED_XZ = True
 """Start each chunk on one shared x/z tableau (module docstring). A test sets it False to run
@@ -121,11 +120,12 @@ class DynamicProgram(NamedTuple):
         instrs: ``dynamic._lower``'s program with each gate block a ``clifford._GateStep``
             (an identity kept in place, as a no-op) and each channel a
             ``clifford._ChannelStep``.
-        num_qubits: The circuit's qubits.
-        columns: The program's in-place measurements and resets.
-        deferred: The qubits read at the end, ascending.
-        gates: The gate steps that are not the identity.
-        channels: The channel occurrences.
+        num_qubits: The number of qubits of the circuit.
+        columns: The number of non-terminal measurements and resets, each numbered as a
+            column that picks its coins.
+        deferred: The qubits the terminal measurements read at the end, ascending.
+        gates: The number of gate steps that are not the identity.
+        channels: The number of channel occurrences.
         may_split: Some masked position holds a non-Pauli gate, a measurement or a reset, so
             a chunk may switch to the full batch (its memory is counted then).
     """
@@ -253,8 +253,8 @@ def _shot_bytes(program: DynamicProgram, num_clbits: int) -> int:
 def dynamic_bytes(program: DynamicProgram, num_clbits: int, shots: int) -> int:
     """What the route needs at least, for the engine's resource guard.
 
-    The shared tableau and one chunk of the fewest shots it runs, ``min(64, shots)``
-    (``_shot_bytes``).
+    The shared tableau, as much again for a measurement's row products, and one chunk of
+    the fewest shots it runs, ``min(64, shots)`` (``_shot_bytes``).
 
     Args:
         program: The lowered program.
@@ -768,11 +768,11 @@ class DynamicRun(NamedTuple):
 
     Attributes:
         counts: The counts, keys over every clbit, clbit 0 rightmost, ascending.
-        gates: The program's gate steps that are not the identity.
-        channels: The program's channel occurrences.
+        gates: The number of the program's gate steps that are not the identity.
+        channels: The number of the program's channel occurrences.
         chunk: The chunk size, in shots.
-        chunks: The chunks run.
-        full_chunks: The chunks that switched to the full batch.
+        chunks: The number of chunks run.
+        full_chunks: The number of chunks that switched to the full batch.
     """
 
     counts: dict[str, int]
@@ -800,7 +800,8 @@ def run_dynamic(program: DynamicProgram, num_clbits: int, shots: int, outcome_ke
         channel occurrences, chunk size, chunks and full-batch chunks of the run.
 
     Raises:
-        InternalError: If the counts do not sum to ``shots`` (``E_INTERNAL_INVARIANT``).
+        InternalError: If the counts do not sum to ``shots``, or a tableau breaks an
+            invariant (``E_INTERNAL_INVARIANT``).
     """
     chunk = chunk_shots(program, num_clbits, shots, free)
     keys = [channel_keys(c) for c in range(program.channels)]

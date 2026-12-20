@@ -75,8 +75,9 @@ Kernels and their memory
 
 Each holds at most one state-sized temporary at a time (on NumPy the spare array is that
 temporary: a kernel that needs another releases it first). The three row-subset kernels above
-hold less: a pass takes at most a ``_GATHER_SHARE``-th of the rows (one row when there
-are fewer), so their temporaries come to at most half the state.
+(``apply_per_row``, ``scale_rows``, ``permute_rows``) hold less: a pass takes at most a quarter
+of the rows (one row when there are fewer than four), so in a batch of four rows or more their
+temporaries come to at most half the state.
 
 Probabilities are accumulated in float64 (``prob_one``, ``collapse``, ``measure``,
 ``norms_after``), so a single-precision state does not lose small probabilities in the sum.
@@ -100,7 +101,10 @@ from .errors import UsageError, invariant
 
 PRECISIONS: Mapping[str, type] = MappingProxyType({"single": np.complex64,
                                                    "double": np.complex128})
-"""Amplitude dtype of each precision name."""
+"""The amplitude dtype of each precision name, read-only.
+
+``"single"`` is ``numpy.complex64`` and ``"double"`` is ``numpy.complex128``.
+"""
 
 _MAX_RANK = 32
 """Largest array rank NumPy 1.26 (``NPY_MAXDIMS``) and CuPy 13 (``MAX_NDIM``) accept; NumPy 2
@@ -376,7 +380,7 @@ class StateBatch:
     Attributes:
         backend: The ``qhubsim.backend.Backend``.
         xp: Its array module.
-        num_qubits: N.
+        num_qubits: The number of qubits, N.
         precision: The precision name.
         dtype: The amplitude dtype.
         real_dtype: The real dtype of the same precision (float32 or float64).
@@ -432,7 +436,9 @@ class StateBatch:
     def axis_map(self) -> tuple[int, ...]:
         """For each logical qubit q, the axis of the ``(rows,) + (2,)*N`` storage holding it.
 
-        Axis 0 is the row; qubit q is on axis ``1 + (N-1-q)`` until a dense apply permutes it.
+        Axis 0 is the row. Qubit q starts on axis ``1 + (N-1-q)``; a kernel that moves axes
+        (``apply_dense``, ``apply_per_row``, ``apply_pair_trace_mix``,
+        ``diagonal_probabilities``, ``extend`` on the batches it appends) changes the map.
         """
         n = self.num_qubits
         return tuple(1 + (n - 1 - b) for b in self._pos)
@@ -469,13 +475,14 @@ class StateBatch:
         It is the identity on the rest of each row. Up to two targets the target slices are
         combined in place (no copy for a diagonal ``u``, one slice copy for X); more targets
         go by one GEMM on the controlled sub-block, or, with no controls, by
-        ``apply_dense``.
+        ``apply_dense``. On CuPy a non-diagonal ``u`` within the device kernel's limits
+        (module docstring; at most 10 controls and targets together) goes by that kernel.
 
         Args:
             u: The target unitary, ``(2^t, 2^t)``; index bit i is ``targets[i]``.
             controls: c distinct logical qubits (may be empty).
             ctrl_state: An integer in ``[0, 2^c)``; bit i is the value ``controls[i]`` must
-                read (0 for a negative control, ``2^c - 1`` for all positive).
+                read (a 0 bit is a negative control; ``2^c - 1`` is all positive).
             targets: t >= 1 distinct logical qubits, disjoint from ``controls``.
 
         Raises:
@@ -547,7 +554,9 @@ class StateBatch:
         """Apply the dense ``u`` on ``qubits`` to every row: one GEMM.
 
         The target axes are moved to the bottom in matrix order (one transpose-copy, skipped
-        when they are there already) and stay there: the axis map records it.
+        when they are there already) and stay there: the axis map records it. On CuPy a
+        matrix within the device kernel's limits (module docstring) is applied in place by
+        that kernel instead, with no GEMM and no change of layout.
 
         On NumPy the copy is also skipped when the targets are the k bottom bits or the k
         top bits in any order: the matrix's index bits are reordered instead, and the top
@@ -583,14 +592,15 @@ class StateBatch:
     def apply_per_row(self, us: np.ndarray, qubits: Sequence[int]) -> None:
         """Apply ``us[r]`` on ``qubits`` to row r, for every row: batched GEMMs.
 
-        The rows go a ``_GATHER_SHARE``-th at a time (one at a time when there are
-        fewer): each pass copies its rows into the layout with the targets at the bottom in
-        matrix order (the copy the move needs anyway; a plain copy when they are there
-        already), and its batched product writes over those rows of the state. So the
-        temporaries are one pass's rows, never a state-sized array: no request the device's
-        allocator may have to satisfy with fresh memory beside cached blocks it cannot give
-        back. The axis map changes once every row is in the new layout; an allocation that
-        fails part way leaves the rows in two layouts (the run is abandoned then).
+        The rows go a quarter of the batch at a time (one row at a time below four rows):
+        each pass copies its rows into the layout with the targets at the bottom in matrix
+        order, and its batched product writes over those rows of the state. The temporaries
+        are one pass's rows, so a batch of four rows or more never requests a state-sized
+        array. The axis map changes once every row is in the new layout; an allocation that
+        fails part way leaves the rows in two layouts, and the batch must be discarded.
+
+        On CuPy, matrices within the device kernel's limits (module docstring) are applied in
+        place by that kernel instead, with no copy and no change of layout.
 
         Args:
             us: Shape ``(rows, 2^k, 2^k)``; index bit i of each matrix is ``qubits[i]``.
@@ -641,11 +651,9 @@ class StateBatch:
 
         The other rows are left as they are.
 
-        Given at least a ``_FULL_PASS_SHARE``-th of the rows, one in-place multiply of
-        the whole state by a per-row factor (1 on the other rows, which changes no
-        amplitude); otherwise the rows are gathered a ``_GATHER_SHARE``-th of the batch at
-        a time, scaled and scattered back. A row's amplitudes are multiplied by the same
-        factors either way.
+        Given at least a third of the rows, one in-place multiply of the whole state by a
+        per-row factor (1 on the other rows, which changes no amplitude); otherwise the rows
+        are gathered a quarter of the batch at a time, scaled and scattered back.
 
         Args:
             factors: Host ``(len(rows), 2^k)``; entry j multiplies the amplitudes where
@@ -700,13 +708,11 @@ class StateBatch:
 
         No GEMM: each output slice is a copy (factor 1 on every row given), a zero fill
         (factor 0), or one multiply by the factor (a scalar when the rows given share it, else
-        one per row). Given every row, in place on the state, a ``_GATHER_SHARE``-th of
-        the rows at a time, one slice of them copied aside per cycle of ``sources`` (CuPy also
-        copies an input slice that shares the output's array: a pass holds at most two
-        slices of its rows); otherwise the rows are gathered a ``_GATHER_SHARE``-th of
-        the batch at a time, their new values built in a second array and scattered back.
-        Either way a pass's temporaries are at most half the state (one row's, for a batch
-        of fewer than four rows).
+        one per row). Given every row, it works in place on the state, a quarter of the rows
+        at a time, with one slice of them copied aside per cycle of ``sources``. Otherwise the
+        rows are gathered a quarter of the batch at a time, their new values built in a second
+        array and scattered back: two copies of a pass's rows, at most half the state in a
+        batch of four rows or more (a pass is one row below that).
 
         Args:
             sources: A permutation of ``range(2^k)``.
@@ -782,10 +788,10 @@ class StateBatch:
         The paired amplitudes are 2^k slices of a split view of the state: their sum goes to
         one temporary of a slice's size (a 4^-k share of the state; a slice of the spare
         array while NumPy holds one), the state is scaled in place and the sum added onto
-        each slice in place. When that view would exceed the
-        array rank limit (``_MAX_RANK``, read at call time: 2k qubits with gaps between
-        them, only in a state of 32 qubits or more) the 2k qubits are first moved to the
-        bottom, one transpose-copy, as ``apply_dense`` moves its targets.
+        each slice in place. When that view would exceed the array rank limit of 32 (2k
+        qubits with gaps between them, only in a state of 32 qubits or more) the 2k qubits
+        are first moved to the bottom, one transpose-copy, as ``apply_dense`` moves its
+        targets.
 
         Args:
             qubits: k >= 1 distinct logical qubits.
@@ -882,8 +888,8 @@ class StateBatch:
             qubit: A logical qubit.
 
         Returns:
-            ``w``, host float64 ``(rows, 2)``, accumulated in float64: column v the weight
-            where ``qubit`` reads v.
+            Host float64 ``w`` of shape ``(rows, 2)``, accumulated in float64; column v is
+            the weight where ``qubit`` reads v.
 
         Raises:
             InternalError: ``qubit`` is not a qubit of the batch (``INTERNAL_INVARIANT``).
@@ -915,10 +921,9 @@ class StateBatch:
               weights: np.ndarray | None = None) -> None:
         """Collapse row r onto ``qubit = outcomes[r]``, then return the qubit to 0, in place.
 
-        The collapse is ``collapse``'s; the return to 0 is an X on the rows that read 1.
-        The kept half is added into the qubit's 0 half, which the projection left zero on
-        the rows that read 1 (and whose 1 half it left zero on the others), and the 1 half
-        is cleared: no temporary.
+        The collapse is ``collapse``'s; the return to 0 is an X on the rows that read 1: the
+        qubit's 1 half is added into its 0 half (the projection left one of the two zero on
+        every row) and cleared, with no temporary.
 
         Args:
             qubit: The logical qubit to reset.
@@ -953,20 +958,20 @@ class StateBatch:
         ``uniforms[r, j] * (p0 + p1) < p1``, for ``p0``, ``p1`` the row's weights on the
         qubit's two values at that point (after the earlier qubits' collapse), each a sum
         of ``|ψ|²`` accumulated in float64; the row is then projected onto that value and
-        renormalised, as ``collapse``. Conditional sampling qubit by qubit draws the
-        outcomes jointly from the row's ``|ψ|²``, with no cumulative sum over the 2^N
-        entries, so a single-precision state loses no small probability, and it needs no
-        Python loop over the rows: one pass per qubit reads both halves of the state, one
-        scales it, and one temporary of half the state's size (in the real dtype) is live
-        at a time. A value of weight 0 is never read (``u < 1`` keeps ``u (p0 + p1) < p1``
-        when p0 is 0, and false when p1 is 0).
+        renormalised, as ``collapse``. This conditional sampling draws the outcomes jointly
+        from the row's ``|ψ|²`` with no cumulative sum over the 2^N entries, so a
+        single-precision state loses no small probability. Per qubit, one pass reads both
+        halves of the state and one scales it; at most one temporary of half the state's
+        size (in the real dtype) is live at a time. A value of weight 0 is never read
+        (``u < 1``).
 
         Args:
             qubits: m >= 1 distinct logical qubits, read in this order.
             uniforms: Host float64 ``(rows, m)``, each in [0, 1).
 
         Returns:
-            Host uint8 ``(rows, m)``: the value row r read on ``qubits[j]``.
+            Host uint8 array of shape ``(rows, m)``; entry ``[r, j]`` is the value row r read
+            on ``qubits[j]``.
 
         Raises:
             InternalError: ``qubits`` are not distinct qubits of the batch or are empty,
@@ -1191,23 +1196,23 @@ class StateBatch:
 
         For a batch of 2n qubits holding a vectorised n-qubit ρ (ket qubit q at q, bra qubit q
         at q + n: logical index ``i + 2^n j`` holds ``ρ[i, j]``), ``max(Re ρ[j, j], 0)`` for
-        every j, in logical order (index bit q is qubit q): an ``xp`` array of shape
-        ``(2^n,)`` in ``real_dtype``.
+        every j.
 
-        Read through a view of the row, so no second array of 4^n amplitudes is made. The
-        logical qubits whose ket bits ``pos[q]`` and whose bra bits ``pos[q + n]`` are each
-        consecutive and ascending form a *run*; the row is viewed with one axis per run and
-        side, and each run's two axes are reduced to their diagonal (``diagonal``, a view).
-        The only new arrays have 2^n entries. A layout of more runs than the array rank limit
-        allows (``_MAX_RANK``, read at call time: two axes per run, so only for n > 16) is
-        first brought to the logical order, one transpose-copy, as a dense apply makes.
+        Read through a view of the row, so no second array of 4^n amplitudes is made: the
+        only new arrays have 2^n entries. Consecutive logical qubits whose ket bits and whose
+        bra bits are each consecutive and ascending physical bits form a *run*; the row is
+        viewed with one axis per run and side, and each run's two axes are reduced to their
+        diagonal. A layout of more than 16 runs (two axes per run against the array rank
+        limit of 32, so only for n > 16) is first brought to the logical order, one
+        transpose-copy of the batch, which changes the axis map.
 
         Args:
             row: The row, in ``[0, rows)``.
             num_qubits: n, half the batch's qubits.
 
         Returns:
-            A new ``xp`` array of shape ``(2^n,)`` in ``real_dtype``, in logical order.
+            A new ``xp`` array of shape ``(2^n,)`` in ``real_dtype``, in logical order (index
+            bit q is qubit q).
 
         Raises:
             InternalError: ``row`` is not in ``[0, rows)``, or ``num_qubits`` is not half the

@@ -18,10 +18,10 @@ total is about 2^24 times an entry, so later outcomes are drawn too rarely or ne
 
 Only the block sums and the gathered blocks are widened: no float64 copy of the whole of
 ``probs`` is made. A chunk's temporaries come to about ``probs.nbytes`` (16 bytes per gathered
-entry, and at most ``_MAX_CHUNK_BLOCKS`` blocks). Level 1 holds a few arrays of one entry
+entry, and at most 1024 blocks). Level 1 holds a few arrays of one entry
 per sample at once (the uniforms, the block ids, their sort order and the result: some 40
 bytes per sample), so its memory grows with ``n``; level 2's per-sample temporaries are
-bounded by ``_SAMPLES_PER_PASS``. Small arrays (fewer than 2^16 entries) are one block.
+bounded (2^21 samples at a time). An array of up to 2^16 entries is one block.
 
 Integer weights
 ---------------
@@ -35,7 +35,7 @@ entry or past the end. Level 1 resolves about 2^-53 of the total, not the 2^-62 
 weights: its draw is a float64 uniform (53 bits) scaled to the block weights, so a block's
 probability is off by up to about 2^-53, and a block lighter than that may never be drawn.
 Level 2 drops an entry lighter than 2^-51 of its block (its uniform's 2^-53 is finer).
-float32 resolves only 2^-24 of an entry.
+Both are finer than the 2^-24 relative precision of a float32 probability.
 
 Randomness
 ----------
@@ -56,9 +56,9 @@ from .backend import Backend
 from .errors import invariant
 
 BLOCK_BITS = 16
-"""``log2`` of ``BLOCK``."""
+"""``log2`` of ``BLOCK``, 16."""
 BLOCK = 1 << BLOCK_BITS
-"""Entries per block of the first sampling level."""
+"""Entries per block of the first sampling level, 2^16 = 65,536."""
 
 _BLOCK_SCALE = float(1 << 62)
 """A block's integer weight is its share of the total times this. The weights sum to at
@@ -112,7 +112,8 @@ def sample_indices(backend: Backend, probs: Any, n: int, seed: int) -> Any:
         probs: A 1-D real ``xp`` array (float32 or float64) of non-negative weights, normally
             ``|ψ|²`` of length 2^N. It need not sum to 1: it is normalised by its float64
             total. A length above ``BLOCK`` must be a multiple of it, as 2^N is.
-        n: The number of samples, ≥ 0.
+        n: The number of samples, ≥ 0; 0 returns an empty array without reading the
+            values of ``probs``.
         seed: The non-negative seed of ``xp.random.default_rng``.
 
     Returns:
@@ -123,8 +124,9 @@ def sample_indices(backend: Backend, probs: Any, n: int, seed: int) -> Any:
     Raises:
         InternalError: ``INTERNAL_INVARIANT`` when ``n`` or ``seed`` is not a non-negative
             integer, or ``probs`` is not 1-D, is empty, is not real floating point, has a
-            length the blocks do not divide, is all zero, has a non-finite total, or has a
-            block with a negative sum. The engine checks user input before it gets here.
+            length the blocks do not divide, has a total that is zero, negative or not
+            finite, or has a block with a negative sum. The engine checks user input before
+            it gets here.
     """
     xp = backend.xp
     n = _count(n, "n")
@@ -277,8 +279,8 @@ def counts_from_indices(backend: Backend, indices: Any,
     Raises:
         InternalError: ``INTERNAL_INVARIANT`` when ``num_clbits`` is negative or not an
             integer, a clbit is not an integer in ``[0, num_clbits)``, two qubits share a
-            clbit, a measured qubit is 63 or above (an int64 index has no such bit, and no
-            state of 64 qubits is sampled), or ``indices`` is not a 1-D integer array.
+            clbit, ``indices`` is not a 1-D integer array, or (with indices to count) a
+            measured qubit is 63 or above, a bit an int64 index does not have.
     """
     xp = backend.xp
     width = _count(num_clbits, "num_clbits")
