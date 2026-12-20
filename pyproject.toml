@@ -81,6 +81,9 @@ source_pkgs = ["qhubsim"]
 branch = true
 
 [tool.coverage.report]
+# Measured on NumPy, where the code that only CuPy runs (_gpu_kernels.py, parts of
+# backend.py) is not reached: 95 % when the floor was set.
+fail_under = 93
 exclude_also = ["if TYPE_CHECKING:"]
 
 [tool.ruff]

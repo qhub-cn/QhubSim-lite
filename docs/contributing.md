@@ -78,7 +78,8 @@ week, in three stages; a stage starts when the one before it has passed:
 2. **test:** the suite on NumPy, on Python 3.10 with NumPy 1.26 and on Python 3.11 to 3.13
    with the newest NumPy; the slow tests run on the Python 3.13 job. The runners have no
    GPU, and each job checks that the CuPy cases, and only they, were skipped
-   (`.github/scripts/check_junit.py`). **docs:** `sphinx-build -W`.
+   (`.github/scripts/check_junit.py`). The Python 3.12 job measures the coverage, lines and
+   branches, and fails below the floor in `pyproject.toml`. **docs:** `sphinx-build -W`.
 3. **package** (`package.yml`): builds the sdist and the wheel, checks what they hold, and
    runs the documentation and command-line tests against the installed wheel.
 
