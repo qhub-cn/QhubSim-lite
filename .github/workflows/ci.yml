@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Every pull request and every push to main, in three stages; a stage starts when the one
 # before it has passed:
-#   1. lint     ruff, mypy --strict, interrogate
-#   2. test     the suite on NumPy, Python 3.10 to 3.13
-#      docs     the site, warnings as errors
-#   3. package  the sdist and the wheel, built, checked and run (package.yml)
+#   1. lint      ruff, mypy --strict, interrogate
+#   2. test      the suite on NumPy: the oldest supported Python and NumPy, the newest NumPy,
+#                and the whole suite with the slow tests and the test-count floor
+#      coverage  the suite again under coverage.py, lines and branches, with a floor
+#      docs      the site, warnings as errors
+#   3. package   the sdist and the wheel, built, checked and run (package.yml)
 # The last job, `CI`, passes only when every stage did: it is the one status to require.
+# Every job's name says what it runs, and every job writes what it found to the run's summary
+# page. All jobs run directly on GitHub's Ubuntu virtual machine, in no container: the
+# package is pure Python, so one wheel serves every platform.
 # GitHub's runners have no GPU: the suite's CuPy cases are skipped here, and each test job
 # checks that they were collected and skipped for that reason (.github/scripts/check_junit.py).
 # docs/contributing.md, "Testing on a GPU", says how to run them.
@@ -32,6 +37,7 @@ env:
 
 jobs:
   lint:
+    name: lint · ruff, mypy --strict, docstrings
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -55,6 +61,7 @@ jobs:
         run: for f in .github/scripts/*.sh; do bash -n "$f"; done
 
   docs:
+    name: docs · Sphinx site, warnings as errors
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,7 +86,7 @@ jobs:
           retention-days: 14
 
   test:
-    name: test (Python ${{ matrix.python }}, ${{ matrix.label }})
+    name: ${{ matrix.label }}
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -92,18 +99,19 @@ jobs:
           # The floors of pyproject.toml: Python 3.10 and NumPy 1.26.
           - python: "3.10"
             numpy: "numpy==1.26.*"
-            label: "oldest NumPy, without the slow tests"
+            label: "test · Python 3.10 + NumPy 1.26 (oldest supported), fast tests"
             pytest-args: "-m 'not slow'"
             check-args: "--min-gpu-skips 729"
           - python: "3.11"
             numpy: "numpy"
-            label: "newest NumPy, without the slow tests"
+            label: "test · Python 3.11 + newest NumPy, fast tests"
             pytest-args: "-m 'not slow'"
             check-args: "--min-gpu-skips 729"
-          # This job also measures the coverage, lines and branches, of the NumPy run.
+          # The same tests under coverage.py: lines and branches (`branch = true` in
+          # pyproject.toml), failing below `fail_under` there.
           - python: "3.12"
             numpy: "numpy"
-            label: "newest NumPy, without the slow tests"
+            label: "coverage · lines and branches, Python 3.12, fast tests"
             pytest-args: "-m 'not slow' --cov --cov-report=term --cov-report=xml --cov-report=html"
             coverage: true
             check-args: "--min-gpu-skips 729"
@@ -111,7 +119,7 @@ jobs:
           # the test count of tests/test-floor.
           - python: "3.13"
             numpy: "numpy"
-            label: "newest NumPy, the whole suite"
+            label: "test · Python 3.13 + newest NumPy, whole suite and test count"
             pytest-args: ""
             check-args: "--floor-file tests/test-floor --min-gpu-skips 741"
     steps:
@@ -139,12 +147,26 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           CHECK_ARGS: ${{ matrix.check-args }}
-        run: eval "python .github/scripts/check_junit.py junit.xml $CHECK_ARGS"
+          JOB_LABEL: ${{ matrix.label }}
+        run: |
+          {
+              echo "### $JOB_LABEL"
+              echo
+              python -m pip list | grep -i -E '^(numpy|pytest) ' | sed 's/^/- /'
+              echo '```'
+              rc=0
+              eval "python .github/scripts/check_junit.py junit.xml $CHECK_ARGS" || rc=$?
+              echo '```'
+              exit "$rc"          # the group is a pipeline stage: with pipefail the step fails
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Coverage
         if: ${{ matrix.coverage && !cancelled() }}
         run: |
           {
-              echo '### Coverage (NumPy; the CuPy-only code runs on GPU machines)'
+              echo '### Coverage, lines and branches'
+              echo
+              echo 'Measured on NumPy; the code only CuPy runs is not reached here. The job'
+              echo 'fails below `fail_under` of `pyproject.toml`.'
               echo
               python -m coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
@@ -159,6 +181,7 @@ jobs:
           retention-days: 14
 
   package:
+    name: package
     needs: [test, docs]
     uses: ./.github/workflows/package.yml
 

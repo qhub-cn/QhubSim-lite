@@ -17,7 +17,7 @@ env:
 
 jobs:
   build:
-    name: sdist and wheel
+    name: sdist + pure-Python wheel, installed and tested
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,6 +37,21 @@ jobs:
         run: python -m twine check --strict dist/*
       - name: What the sdist and the wheel hold
         run: python .github/scripts/check_dist.py dist
+      - name: Summary
+        run: |
+          {
+              echo '### Package'
+              echo
+              echo 'Built with `python -m build` on the runner itself, in no container: the wheel'
+              echo 'is pure Python (`py3-none-any`), one file for every platform.'
+              echo
+              echo '| File | Bytes | SHA-256 |'
+              echo '|---|---|---|'
+              for f in dist/*; do
+                  echo "| \`$(basename "$f")\` | $(stat -c %s "$f") | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
+              done
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls dist/*-py3-none-any.whl
       - name: Install the wheel into a clean environment and run it
         run: bash .github/scripts/wheel_smoke.sh dist/qhubsim_lite-*.whl "$RUNNER_TEMP/wheel-venv"
       - name: The documentation's and the command line's tests against the installed wheel

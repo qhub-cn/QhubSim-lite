@@ -1147,14 +1147,28 @@ def _kernel_cases() -> list[tuple[str, object]]:
 KERNEL_CASES = _kernel_cases()
 
 
+def _small_slack(backend, state_bytes):
+    """The bytes a kernel may hold beside its state-sized arrays: a sixteenth of the state for
+    small arrays and a fixed 256 KiB for NumPy's ufunc buffers. On NumPy a pass is cut into
+    pieces for the thread pool, and every piece running at a time holds its own temporary and
+    buffers: 256 KiB a piece, whatever the state's size. That is twice what a run usually
+    shows (about 100 KiB), because how many pieces overlap, and so the peak, changes from run
+    to run: one run on NumPy 1.26 reached 232 KiB a piece. With the state of these tests the
+    whole slack stays below one state, so a state-sized temporary still fails."""
+    slack = state_bytes // 16 + (256 << 10)
+    if backend.name == "numpy":
+        slack += (256 << 10) * _threads.piece_count(state_bytes // 16)
+    assert slack < state_bytes
+    return slack
+
+
 @pytest.mark.parametrize("name", [c[0] for c in KERNEL_CASES])
 def test_kernels_hold_at_most_two_states(backend, monkeypatch, traced, name):
     """Each kernel the trajectory routes run on a 16-row batch (14 qubits, a scrambled layout)
     holds at most LIVE_FACTOR state-sized arrays at once, the state included: its peak in use
     (memtrack.peak_bytes: tracemalloc on NumPy, the pool's live blocks on CuPy) less the state
     is at most one state, and for the pass-wise kernels (PASS_WISE) at most PASS_SHARE of one,
-    plus small arrays and NumPy's ufunc buffers (a fixed 256 KiB of slack beside a sixteenth of
-    the state)."""
+    plus small arrays and NumPy's buffers (``_small_slack``)."""
     call = dict(KERNEL_CASES)[name]
     rng = np.random.default_rng(78)
     sb, _ = scrambled(backend, 14, "single", rng, rows=16, per_row=True)
@@ -1172,11 +1186,7 @@ def test_kernels_hold_at_most_two_states(backend, monkeypatch, traced, name):
     with peak_bytes(backend) as m:
         out = call(sb)
         del out
-    slack = state_bytes // 16 + (256 << 10)
-    if backend.name == "numpy":
-        # a pass cut into pieces for the thread pool: measured, about 100 KB more per piece
-        # running at a time, whatever the state's size
-        slack += (128 << 10) * _threads.piece_count(state_bytes // 16)
+    slack = _small_slack(backend, state_bytes)
     share = PASS_SHARE if name.startswith(PASS_WISE) else LIVE_FACTOR - 1
     assert m["extra"] <= share * state_bytes + slack, \
         f"{name}: {m['extra'] / state_bytes:.3f} states beside the state (at most {share})"
@@ -1199,9 +1209,7 @@ def test_kernels_hold_at_most_two_states_beside_a_spare(backend, traced, name):
     with peak_bytes(backend) as m:
         out = call(sb)
         del out
-    slack = state_bytes // 16 + (256 << 10)
-    if backend.name == "numpy":
-        slack += (128 << 10) * _threads.piece_count(state_bytes // 16)
+    slack = _small_slack(backend, state_bytes)
     share = 0 if held else LIVE_FACTOR - 1
     assert m["extra"] <= share * state_bytes + slack, \
         f"{name}: {m['extra'] / state_bytes:.3f} states beside the state and the spare"

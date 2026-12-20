@@ -71,22 +71,34 @@ error hint names exists.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`, and once a
-week, in three stages; a stage starts when the one before it has passed:
+`.github/workflows/ci.yml` runs on every pull request, on every push to `main` and once a
+week. A job starts when the stage before it has passed, and the job `CI` passes only when
+all of them did.
 
-1. **lint:** `ruff check`, `mypy --strict` and `interrogate`.
-2. **test:** the suite on NumPy, on Python 3.10 with NumPy 1.26 and on Python 3.11 to 3.13
-   with the newest NumPy; the slow tests run on the Python 3.13 job. The runners have no
-   GPU, and each job checks that the CuPy cases, and only they, were skipped
-   (`.github/scripts/check_junit.py`). The Python 3.12 job measures the coverage, lines and
-   branches, and fails below the floor in `pyproject.toml`. **docs:** `sphinx-build -W`.
-3. **package** (`package.yml`): builds the sdist and the wheel, checks what they hold, and
-   runs the documentation and command-line tests against the installed wheel.
+| Stage | Job | What it does |
+|---|---|---|
+| 1 | lint | `ruff check`, `mypy --strict`, `interrogate` |
+| 2 | test · Python 3.10 + NumPy 1.26 | the fast tests on the oldest versions `pyproject.toml` allows |
+| 2 | test · Python 3.11 | the fast tests on the newest NumPy |
+| 2 | coverage · Python 3.12 | the fast tests under coverage.py, lines and branches; fails below `fail_under` in `pyproject.toml` |
+| 2 | test · Python 3.13 | the whole suite, slow tests included; fails below the test count in `tests/test-floor` |
+| 2 | docs | `sphinx-build -W` |
+| 3 | package (`package.yml`) | builds the sdist and the wheel, checks what they hold, installs the wheel into a clean environment and runs the documentation and command-line tests against it |
 
-The job `CI` passes only when all three did. On a push to `main`, `pages.yml` builds and
-publishes the site and `selfhosted.yml` runs the whole suite on a maintainer's machine, on
-its GPU when it has one; it never runs for a pull request. `security.yml` scans the
-dependencies and the code every day.
+Every job runs directly on GitHub's Ubuntu machine, in no container. The wheel is pure
+Python (`py3-none-any`), so one file serves every platform and there is no per-platform
+build. The runners have no GPU: each test job checks that the CuPy cases, and only they,
+were skipped (`.github/scripts/check_junit.py`). The coverage is therefore that of the NumPy
+run. Each job writes what it ran and found to the run's summary page.
+
+The other workflows:
+
+| Workflow | Runs | What it does |
+|---|---|---|
+| `pages.yml` | push to `main` | builds and publishes the site, with the coverage report |
+| `selfhosted.yml` | push to `main`, never a pull request | the whole suite on a maintainer's machine, on its GPU when it has one |
+| `security.yml` | daily and every pull request | `pip-audit` on the dependencies, `bandit` and CodeQL on the code |
+| `release.yml` | a tag `v<version>` | checks the version, packages as CI does, creates the GitHub release |
 
 ## Releasing
 
