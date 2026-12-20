@@ -1,7 +1,6 @@
 # Contributing
 
-How to set up a working copy, the checks a change must pass, the tests, and the docstring
-style.
+The development set-up, the checks a change must pass, the tests and the docstring style.
 
 ## Set up
 
@@ -52,10 +51,10 @@ skipping.
 
 The README and the pages under `docs/` are Markdown (MyST) that also reads well on GitHub;
 `sphinx-build` turns them into the site, whose home page is the English README.
-`tests/test_readme_examples.py` runs every fenced example. The first line of a block says
-how:
+`tests/test_readme_examples.py` runs every fenced example. The first line of a block
+selects the mode:
 
-| Block | Marker | What the test does |
+| Block | Marker | Test |
 |---|---|---|
 | `python` | `# doctest` | runs it on NumPy, and on CuPy where a GPU is usable |
 | `python` | `# doctest: any backend` | runs it on the backend `auto` picks and checks the printed output |
@@ -75,7 +74,7 @@ error hint names exists.
 week. A job starts when the stage before it has passed, and the job `CI` passes only when
 all of them did.
 
-| Stage | Job | What it does |
+| Stage | Job | Action |
 |---|---|---|
 | 1 | lint | `ruff check`, `mypy --strict`, `interrogate` |
 | 2 | test · Python 3.10 + NumPy 1.26 | the fast tests on the oldest versions `pyproject.toml` allows |
@@ -93,7 +92,7 @@ run. Each job writes what it ran and found to the run's summary page.
 
 The other workflows:
 
-| Workflow | Runs | What it does |
+| Workflow | Runs | Action |
 |---|---|---|
 | `pages.yml` | push to `main` | builds and publishes the site, with the coverage report |
 | `selfhosted.yml` | push to `main`, never a pull request | the whole suite on a maintainer's machine, on its GPU when it has one |

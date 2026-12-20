@@ -1,6 +1,6 @@
 # Design
 
-How QhubSim-lite works inside, and why. Read it before changing the engine.
+The internal design of QhubSim-lite and the reasons behind it.
 
 ## Goals
 
@@ -22,7 +22,7 @@ The package must never run a per-shot Python loop for a noisy or dynamic state-v
 circuit, sample wrongly at large N in single precision, or have a GPU path with no
 array-code equivalent.
 
-## How a circuit runs
+## Execution path
 
 1. **Parse** (`qasm3/`, `ir.py`, `gates.py`, `noise.py`). The parser produces a flat IR of
    gates with their matrices, measurements, resets, `if`/`else` and noise channels.
@@ -138,7 +138,7 @@ Before allocating, the engine compares rows × 2^N × itemsize × F with the bac
 memory and raises a `ResourceError` that carries the numbers and a hint. F is the route's
 factor (`engine.MEMORY_FACTOR`):
 
-| Route | F | What it counts |
+| Route | F | Counted arrays |
 |---|---|---|
 | `state_vector`, `shot_branching` | 2 | the state and one state-sized temporary |
 | `batched_trajectory`, `batched_trajectory_dynamic`; `density_matrix` on CuPy | 3 | the same, and one state for blocks the allocator holds |
@@ -178,7 +178,7 @@ with the x and z bits packed in 64-bit words. It always runs on the host with Nu
 These constants come from measurement on three machines: an NVIDIA GH200 with its 70
 Neoverse-V2 cores, one GCD of an AMD MI250X, and a node with 2 × AMD EPYC 7763 (128 cores).
 
-| Constant | Where | Value | What it sets |
+| Constant | Where | Value | Sets |
 |---|---|---|---|
 | `DEFAULT_FUSION_WIDTH` | `engine.py` | 6 on NumPy, 3 on CuPy | the default fusion width |
 | `RAW_MAX_TARGETS`, `HIP_MAX_TARGETS` | `_gpu_kernels.py` | 5 on CUDA, 4 on ROCm | the widest block the in-place GPU kernel applies |

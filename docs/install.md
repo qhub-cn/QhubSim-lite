@@ -1,7 +1,7 @@
 # Install
 
-How to install QhubSim-lite on a CPU, an NVIDIA GPU or an AMD GPU, how to check which of
-them it uses, and the platforms it was tested on.
+Installation on a CPU, an NVIDIA GPU or an AMD GPU, the check of the device in use, and the
+tested platforms.
 
 ## Install
 

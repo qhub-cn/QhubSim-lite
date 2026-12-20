@@ -59,7 +59,7 @@ If the client starts the server in a virtual environment other than its own, giv
 path of `qhubsim-mcp` as the command. The `mcp/` directory of the repository holds both
 JSON files ready to copy.
 
-## What the assistant gets
+## Tools
 
 | Tool | Purpose |
 |---|---|
@@ -86,7 +86,7 @@ runs go one at a time: a second `simulate` waits for the first.
 
 ## Try it by hand
 
-The tools are plain functions, so you can see exactly what an assistant sees:
+The tools are plain functions and return exactly the answers an assistant receives:
 
 ```python
 # doctest

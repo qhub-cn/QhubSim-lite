@@ -1,7 +1,6 @@
 # Options, results and errors
 
-What a run takes and what it returns: every option, the result, what makes a run
-reproducible, and the errors.
+The options of a run, its result, reproducibility and the error codes.
 
 ## Options
 

@@ -1,8 +1,7 @@
 # Simulation methods
 
-How a circuit is computed. QhubSim-lite has three methods: the state vector, the density
-matrix and the stabilizer tableau. This page says how one is chosen, what each costs in
-memory and where its limits are.
+QhubSim-lite has three methods: the state vector, the density matrix and the stabilizer
+tableau. This page covers the choice between them, the memory each needs and its limits.
 
 ## Choosing a method
 

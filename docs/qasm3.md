@@ -1,6 +1,6 @@
 # OpenQASM 3
 
-How to write a circuit. QhubSim-lite reads a subset of OpenQASM 3 with two additions:
+QhubSim-lite reads a subset of OpenQASM 3 with two additions:
 built-in gates beyond those of `stdgates.inc`, and `@noise` annotations.
 
 ## Statements
@@ -136,7 +136,7 @@ is −4. `/` between two integers is integer division, floored: `rx(1/2)` is `rx
 `1.0/2` or `pi/2`. Expressions nest at most 256 levels (`E_CIRCUIT_EXPRESSION`). There are no
 classical variables.
 
-## What is refused
+## Unsupported syntax
 
 Each of these is a circuit error (exit 7). All but the last are found while parsing and point
 at the offending token (`file:line:column`):

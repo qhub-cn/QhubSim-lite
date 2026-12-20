@@ -12,5 +12,5 @@ Copy one of them to where your client reads its servers (`.mcp.json` in a projec
 Code, `claude_desktop_config.json` for Claude Desktop, `.cursor/mcp.json` for Cursor).
 VS Code's `.vscode/mcp.json` takes the same entry under the key `servers` instead of
 `mcpServers`.
-[docs/mcp.md](../docs/mcp.md) has the details: the tools, what they return, and how to try
-the server by hand.
+[docs/mcp.md](../docs/mcp.md) describes the tools, their answers and a manual trial of the
+server.
