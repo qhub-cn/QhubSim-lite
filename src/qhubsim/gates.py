@@ -361,7 +361,8 @@ def gate_matrix(name: str, params: Sequence[float]) -> np.ndarray:
     Raises:
         CircuitError: ``CIRCUIT_UNKNOWN_IDENTIFIER`` for a name not in ``STDGATES``,
             ``CIRCUIT_ARITY`` for a parameter count outside ``param_range``,
-            ``CIRCUIT_EXPRESSION`` when the matrix has an entry that is not finite: finite
+            ``CIRCUIT_EXPRESSION`` for a parameter that is not a number, or when the
+            matrix has an entry that is not finite: finite
             angles whose sum overflows (``U(0, 1e308, 1e308)`` holds ``e^{i·inf}``), or a
             non-finite parameter.
     """
@@ -370,7 +371,11 @@ def gate_matrix(name: str, params: Sequence[float]) -> np.ndarray:
         want = str(lo) if lo == hi else f"{lo} to {hi}"
         raise CircuitError("CIRCUIT_ARITY",
                            f"gate {name!r} takes {want} parameter(s), got {len(params)}")
-    values = [float(v) for v in params]
+    try:
+        values = [float(v) for v in params]
+    except (TypeError, ValueError):
+        raise CircuitError("CIRCUIT_EXPRESSION", f"gate {name!r}: the parameters "
+                           f"{list(params)!r} are not all numbers") from None
     try:
         m = _BUILDERS[name](values)
     except (ValueError, OverflowError):          # math / cmath of an infinite argument

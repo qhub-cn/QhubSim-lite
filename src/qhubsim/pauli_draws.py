@@ -339,7 +339,7 @@ def hit_law(channel: PauliChannel) -> tuple[float, Callable[[np.ndarray], np.nda
         return min(1.0, (four - 1) * each), depolarizing
     strings, probs = channel.strings, channel.probabilities
     if strings is None or probs is None:
-        raise invariant("pauli_words: a Pauli channel without strings")
+        raise invariant("hit_law: a Pauli channel without strings")
     other = np.flatnonzero(strings.any(axis=1) & (probs > 0))
     if not other.size:
         return 0.0, lambda u: np.zeros((u.size, k), dtype=np.uint8)

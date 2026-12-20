@@ -120,6 +120,25 @@ split by ``_matmul`` into products of at most this many rows. Read at call time,
 test can lower it."""
 
 
+def _index(value: Any, what: str) -> int:
+    """Convert an integer argument, refusing anything that is not an integer.
+
+    Args:
+        value: The argument a kernel was given.
+        what: The kernel and argument, for the error message.
+
+    Returns:
+        ``operator.index(value)``.
+
+    Raises:
+        InternalError: ``value`` is not an integer (``INTERNAL_INVARIANT``).
+    """
+    try:
+        return operator.index(value)
+    except TypeError as exc:
+        raise invariant(f"{what} {value!r} is not an integer") from exc
+
+
 def _matmul(xp: Any, x: Any, u: Any, out: Any = None) -> Any:
     """``x @ u``, as products of at most ``_MAX_GEMM_ROWS`` rows each.
 
@@ -392,7 +411,8 @@ class StateBatch:
             raise UsageError("USAGE_BAD_VALUE",
                              f"precision {precision!r} is not one of {', '.join(PRECISIONS)}",
                              hint="single (complex64) or double (complex128) precision")
-        n, r = operator.index(num_qubits), operator.index(rows)
+        n = _index(num_qubits, "StateBatch: num_qubits")
+        r = _index(rows, "StateBatch: rows")
         if n < 1 or r < 1:
             raise invariant(f"StateBatch needs num_qubits >= 1 and rows >= 1, not {n} and {r}")
         data = backend.xp.zeros((r, 1 << n), dtype=PRECISIONS[precision])
@@ -495,7 +515,7 @@ class StateBatch:
         if set(cs) & set(ts):
             raise invariant(f"apply_controlled: controls {cs} and targets {ts} overlap")
         c, t = len(cs), len(ts)
-        state = operator.index(ctrl_state)
+        state = _index(ctrl_state, "apply_controlled: ctrl_state")
         if not 0 <= state < 1 << c:
             raise invariant(f"apply_controlled: ctrl_state {state} does not fit {c} controls")
         m = self._matrix(u, t, "apply_controlled")
@@ -728,7 +748,7 @@ class StateBatch:
         """
         qs = self._qubits(qubits, "permute_rows", nonempty=True)
         dim = 1 << len(qs)
-        src = [operator.index(s) for s in sources]
+        src = [_index(s, "permute_rows: a source") for s in sources]
         if sorted(src) != list(range(dim)):
             raise invariant(f"permute_rows: sources {src} are not a permutation of "
                             f"range({dim})")
@@ -1055,18 +1075,18 @@ class StateBatch:
         """Replace the rows by ``rows[index]``: gather, duplicate, reorder or drop.
 
         Args:
-            index: Host 1-D integer array of row numbers in ``[0, rows)``; it may repeat a
-                row.
+            index: Host 1-D integer array of at least one row number in ``[0, rows)``; it
+                may repeat a row.
 
         Raises:
-            InternalError: ``index`` is not 1-D, or not integers in ``[0, rows)``
-                (``INTERNAL_INVARIANT``).
+            InternalError: ``index`` is not 1-D, is empty, or is not integers in
+                ``[0, rows)`` (``INTERNAL_INVARIANT``).
         """
         idx = np.asarray(index)
-        if idx.ndim != 1 or (idx.size and (idx.dtype.kind not in "iu" or idx.min() < 0
-                                           or idx.max() >= self.rows)):
-            raise invariant(f"take_rows: index must be 1-D integers in [0, {self.rows}), "
-                            f"got {idx!r}")
+        if (idx.ndim != 1 or not idx.size or idx.dtype.kind not in "iu" or idx.min() < 0
+                or idx.max() >= self.rows):
+            raise invariant(f"take_rows: index must be 1-D integers in [0, {self.rows}), at "
+                            f"least one, got {idx!r}")
         self._scratch = None
         self._data = self.xp.take(self._data, self.xp.asarray(idx.astype(np.int64)), axis=0)
 
@@ -1219,7 +1239,7 @@ class StateBatch:
                 batch's qubits (``INTERNAL_INVARIANT``).
         """
         r = self._row(row)
-        n = operator.index(num_qubits)
+        n = _index(num_qubits, "diagonal_probabilities: num_qubits")
         if n < 1 or 2 * n != self.num_qubits:
             raise invariant(f"diagonal_probabilities: a density matrix of {n} qubits needs "
                             f"{2 * n} batch qubits, not {self.num_qubits}")
@@ -1444,7 +1464,7 @@ class StateBatch:
         Raises:
             InternalError: ``row`` is not in ``[0, rows)`` (``INTERNAL_INVARIANT``).
         """
-        r = operator.index(row)
+        r = _index(row, "row")
         if not 0 <= r < self.rows:
             raise invariant(f"row {r} is not in [0, {self.rows})")
         return r

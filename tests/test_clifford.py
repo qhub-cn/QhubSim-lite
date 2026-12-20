@@ -1192,3 +1192,17 @@ def test_cli_method_stabilizer(tmp_path: Path) -> None:
     assert proc.returncode == 5 and "E_ENGINE_FEATURE_UNSUPPORTED" in proc.stderr
     proc = run_cli("--help", cwd=tmp_path)
     assert proc.returncode == 0 and "stabilizer" in proc.stdout
+
+
+def test_measure_beyond_the_coins_leaves_the_tableau_as_it_was():
+    # The coin limit is checked before a row is rewritten: a refused measurement must not
+    # leave a half-collapsed tableau behind.
+    tab = Tableau(2, 0)
+    tab.apply(clifford.clifford_table(gate_matrix("h", [])), [0])
+    tab.apply(clifford.clifford_table(gate_matrix("cx", [])), [0, 1])
+    before = [a.copy() for a in (tab.x, tab.z, tab.r, tab.coins)]
+    with pytest.raises(InternalError, match="coin 0 beyond the 0"):
+        tab.measure(0)
+    for old, new in zip(before, (tab.x, tab.z, tab.r, tab.coins)):
+        assert np.array_equal(old, new)
+    assert tab.num_coins == 0

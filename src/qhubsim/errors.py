@@ -35,12 +35,7 @@ in command-line output.
      - Memory, size limit or output I/O failure
 
 ``INTERNAL_UNCAUGHT`` is an exception to the family mapping: it uses exit code 1.
-The command line uses it for exceptions outside the typed hierarchy. Exit codes
-3, 4 and 9 are reserved and unused by ``CODES``.
-
-``CODES`` also includes five reserved codes that the package does not raise:
-``USAGE_CONFLICT``, ``ENGINE_QUBIT_RANGE``, ``ENGINE_DYNAMIC_UNSUPPORTED``,
-``ENGINE_NOISE_UNSUPPORTED`` and ``ENGINE_CONFIG``.
+The command line uses it for exceptions outside the typed hierarchy.
 """
 
 from __future__ import annotations
@@ -51,8 +46,7 @@ from types import MappingProxyType
 from typing import ClassVar
 
 FAMILY_EXIT: Mapping[str, int] = MappingProxyType({
-    "usage": 2, "mpi": 3, "gpu": 4, "engine": 5,
-    "internal": 6, "circuit": 7, "resource": 8, "checkpoint": 9,
+    "usage": 2, "engine": 5, "internal": 6, "circuit": 7, "resource": 8,
 })
 """Exit code of each error family, as in the module's table.
 
@@ -105,20 +99,13 @@ CODES: Mapping[str, ErrorCodeInfo] = MappingProxyType({
                                "run with --help for the option table"),
     "USAGE_BAD_VALUE": _row("usage", "an option value is out of range or of the wrong type",
                             "run with --help for each option's range"),
-    "USAGE_CONFLICT": _row("usage", "two options cannot be combined"),
     "USAGE_INPUT_NOT_FOUND": _row("usage", "the --input file does not exist or cannot be read",
                                   "check the path"),
     "USAGE_OUTPUT_NOT_WRITABLE": _row("usage", "the --output path cannot be written",
                                       "create the directory or pick a writable path"),
     # ---- engine: what the backend or route can run (exit 5)
     "ENGINE_NOT_BUILT": _row("engine", "the engine is not available in this installation"),
-    "ENGINE_QUBIT_RANGE": _row("engine", "the qubit count is outside the engine's range"),
-    "ENGINE_DYNAMIC_UNSUPPORTED": _row("engine",
-                                       "the engine or route cannot run a dynamic circuit"),
-    "ENGINE_NOISE_UNSUPPORTED": _row("engine",
-                                     "the engine or route cannot run this noise channel"),
     "ENGINE_FEATURE_UNSUPPORTED": _row("engine", "the engine or route cannot run this request"),
-    "ENGINE_CONFIG": _row("engine", "the engine's settings are inconsistent"),
     # ---- internal: a broken invariant, i.e. a bug (exit 6)
     "INTERNAL_INVARIANT": _row("internal", "an internal invariant was violated", _BUG_HINT),
     "INTERNAL_UNCAUGHT": _row("internal", "an exception escaped the typed error hierarchy",
@@ -164,8 +151,7 @@ CODES: Mapping[str, ErrorCodeInfo] = MappingProxyType({
 })
 """Every error code, mapped from its unprefixed name to an ``ErrorCodeInfo``.
 
-``docs/reference.md`` lists the codes. Five of them are reserved and never raised;
-the module documentation names them.
+``docs/reference.md`` lists the codes.
 """
 
 

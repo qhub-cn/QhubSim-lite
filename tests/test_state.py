@@ -1205,3 +1205,18 @@ def test_kernels_hold_at_most_two_states_beside_a_spare(backend, traced, name):
     share = 0 if held else LIVE_FACTOR - 1
     assert m["extra"] <= share * state_bytes + slack, \
         f"{name}: {m['extra'] / state_bytes:.3f} states beside the state and the spare"
+
+
+def test_arguments_that_are_not_integers_are_typed_errors(backend, precision):
+    with pytest.raises(InternalError, match="num_qubits 2.5 is not an integer"):
+        StateBatch(backend, 2.5, precision=precision)
+    with pytest.raises(InternalError, match="rows '2' is not an integer"):
+        StateBatch(backend, 2, rows="2", precision=precision)
+    sb = StateBatch(backend, 3, rows=2, precision=precision)
+    with pytest.raises(InternalError, match="ctrl_state 1.0 is not an integer"):
+        sb.apply_controlled(np.eye(2), [0], 1.0, [1])
+    with pytest.raises(InternalError, match="a source 0.0 is not an integer"):
+        sb.permute_rows([0.0, 1.0], np.ones((1, 2)), [0], np.array([0]))
+    with pytest.raises(InternalError, match="at least one"):
+        sb.take_rows(np.array([], dtype=np.int64))
+    assert sb.rows == 2

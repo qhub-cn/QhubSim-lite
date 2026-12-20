@@ -18,6 +18,15 @@ Faster state-vector simulation on both backends; results are unchanged.
   follows a wider block no longer holds a third state-sized array; a run stays within the
   two the memory check counts.
 
+Errors:
+
+- `qhubsim.errors.CODES` no longer holds the five codes that were never raised
+  (`USAGE_CONFLICT`, `ENGINE_QUBIT_RANGE`, `ENGINE_DYNAMIC_UNSUPPORTED`,
+  `ENGINE_NOISE_UNSUPPORTED`, `ENGINE_CONFIG`), nor `FAMILY_EXIT` the three families
+  without a code.
+- `gate_matrix` reports a parameter that is not a number as `E_CIRCUIT_EXPRESSION`, and
+  `fuse` refuses a boolean width, where a bare `TypeError` or a silent 0 or 1 came before.
+
 ## 0.0.1
 
 The first release of QhubSim-lite, a quantum circuit simulator in pure Python.

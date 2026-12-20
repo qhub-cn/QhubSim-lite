@@ -691,3 +691,10 @@ def test_condition_relation_checked() -> None:
         Condition(rel, (0,), 0)
     with pytest.raises(InternalError):
         Condition("=", (0,), 1)
+
+
+def test_a_parameter_that_is_not_a_number_is_a_circuit_error():
+    for bad in (["a"], [None], [1j]):
+        with pytest.raises(CircuitError) as ei:
+            gate_matrix("rx", bad)
+        assert ei.value.code == "CIRCUIT_EXPRESSION"

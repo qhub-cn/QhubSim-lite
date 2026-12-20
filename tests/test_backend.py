@@ -16,6 +16,7 @@ from qhubsim.backend import Backend, get_backend
 from qhubsim.engine import RunOptions, run
 from qhubsim.errors import (
     CODES,
+    FAMILY_EXIT,
     CircuitError,
     EngineError,
     InternalError,
@@ -345,3 +346,11 @@ def test_hints_are_worded_for_both_the_api_and_the_cli(monkeypatch: pytest.Monke
     assert all("=" not in h for h in method_hints), method_hints
     assert all("the statevector method" in h for h in method_hints), method_hints
     assert "the auto method" in method_hints[0]
+
+
+def test_every_code_belongs_to_a_family_with_a_class() -> None:
+    families = {cls._FAMILY: cls for cls in (UsageError, EngineError, InternalError,
+                                             CircuitError, ResourceError)}
+    assert set(FAMILY_EXIT) == set(families)
+    for code, info in CODES.items():
+        assert families[info.family](code, "r").code == code

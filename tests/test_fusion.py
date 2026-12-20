@@ -522,3 +522,10 @@ def test_gate_and_block_matrices_are_read_only():
             assert not block.matrix.flags.writeable, (w, block.kind)
     with pytest.raises(TypeError):
         gates.STDGATES["h"] = (0, 2)
+
+
+def test_a_bool_is_not_a_fusion_width():
+    for kwargs in ({"max_width": True}, {"max_width": 2, "diag_max_width": False}):
+        with pytest.raises(UsageError) as e:
+            fuse([], **kwargs)
+        assert e.value.code == "USAGE_BAD_VALUE"

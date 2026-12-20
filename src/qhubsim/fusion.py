@@ -468,6 +468,8 @@ def _width(value: Any, name: str) -> int:
             ``MAX_FUSION_WIDTH``.
     """
     try:
+        if isinstance(value, bool):
+            raise TypeError
         w = operator.index(value)
     except TypeError:
         raise UsageError("USAGE_BAD_VALUE",

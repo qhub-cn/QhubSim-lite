@@ -189,8 +189,7 @@ A noisy or dynamic circuit has no single final state, so the request raises
 Every error a user can cause is a `qhubsim.errors.QhubSimError` with the fields `code` (a stable
 name, printed with the prefix `E_`), `reason`, `hint` and `loc` (`file:line:column`, with
 `<string>` as the file for a circuit given as text, or `None`). Each family is a subclass with a
-fixed exit code. `qhubsim.errors.CODES` maps every code to its family and title; it also holds
-five reserved codes that are never raised.
+fixed exit code. `qhubsim.errors.CODES` maps every code to its family and title.
 
 | Code | Meaning |
 |---|---|
@@ -229,8 +228,7 @@ five reserved codes that are never raised.
 | `E_RESOURCE_LIMIT` | A size limit of the implementation was exceeded. |
 | `E_RESOURCE_IO_FAILED` | Writing a file failed after it was opened. |
 
-Exit code 0 is success, 130 a run stopped with Ctrl-C and 143 one stopped by SIGTERM; 3, 4 and
-9 are reserved.
+Exit code 0 is success, 130 a run stopped with Ctrl-C and 143 one stopped by SIGTERM.
 
 On the command line a failure prints an error block to stderr and replaces `--output` with an
 error record, so an earlier run's counts never stay behind. The result is written to a

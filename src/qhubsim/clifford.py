@@ -811,6 +811,10 @@ class Tableau:
         hit = np.flatnonzero(col[n:])
         if hit.size:
             p = n + int(hit[0])
+            c = self.num_coins
+            if c >= self.max_coins:          # checked before any row is rewritten
+                raise invariant(f"Tableau.measure: coin {c} beyond the {self.max_coins} "
+                                "reserved")
             rows = np.flatnonzero(col)
             rows = rows[rows != p]
             stab = rows[rows >= n]
@@ -824,10 +828,6 @@ class Tableau:
             z[rows] ^= z[p]
             d = p - n
             x[d], z[d], r[d], coins[d] = x[p], z[p], r[p], coins[p]
-            c = self.num_coins
-            if c >= self.max_coins:
-                raise invariant(f"Tableau.measure: coin {c} beyond the {self.max_coins} "
-                                "reserved")
             self.num_coins += 1
             x[p] = 0
             z[p] = 0
@@ -1325,5 +1325,5 @@ __all__ = ["CLIFFORD_TOL", "IDENTITY_TABLE", "STABILIZER_CHUNK_BYTES", "Clifford
            "Outcome", "PauliChannel", "StaticProgram", "StaticRun", "Tableau", "TerminalForms",
            "apply_table", "block_matrix", "chain_phase", "chunk_shots",
            "circuit_is_clifford", "clifford_offence", "clifford_table", "conjugate_frames",
-           "lower_static", "pair_phase", "pauli_channel", "run_static",
+           "gate_table", "lower_static", "pair_phase", "pauli_channel", "run_static",
            "static_bytes", "tableau_bytes", "terminal_forms"]
