@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The batched_trajectory route: static noisy circuits as row batches of trajectories.
 
 Statistics. Every run fixes its seed. A frequency is checked against its exact value with a

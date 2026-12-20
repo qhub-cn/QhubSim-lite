@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The nine @noise channels: operators, weights, checks.
 
 Every channel is trace preserving (Σ K†K = I, or Σ p U†U = I for a mixed-unitary one) to

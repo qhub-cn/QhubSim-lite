@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """External pins of the gate, modifier, phase and channel conventions.
 
 ``tests/reference.py`` takes every gate matrix and every channel operator from the package

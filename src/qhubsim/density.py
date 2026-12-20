@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The ``density_matrix`` route: exact noise, by evolving the density matrix ρ.
 
 ``method="density_matrix"`` (``qhubsim.engine``). No trajectories and no channel

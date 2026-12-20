@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """OpenQASM 3 lexer: source text -> a list of ``Token``, ending in an ``eof`` token.
 
 A hand-rolled lexer. The rules:

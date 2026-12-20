@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The two-level sampler and the counts keys (``qhubsim.sampling``).
 
 Statistical checks use fixed seeds, so every case is deterministic on a given backend. Their

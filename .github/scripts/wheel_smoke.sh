@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Install a built wheel into a new virtual environment, as a user would, and run it there.
 #
 #   bash .github/scripts/wheel_smoke.sh <wheel> <venv-dir>

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Circuit-level fusion (``qhubsim.fusion``) against products of the unfused gates.
 
 Every equivalence check builds both sides as 2^n x 2^n complex128 matrices with

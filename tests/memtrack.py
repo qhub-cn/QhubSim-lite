@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Memory measurements for the tests: the peak a call holds, and a device of a given size.
 
 :func:`peak_bytes` measures the most memory in use during a block, less what was in use at its

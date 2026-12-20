@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The ``density_matrix`` route (``method="density_matrix"``): exact noise by evolving ρ.
 
 Exactness. The route's ρ is read through its own two steps, ``density.lower`` then

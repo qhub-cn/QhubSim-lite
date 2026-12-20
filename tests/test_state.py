@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """StateBatch kernels against the brute-force references of ``tests/reference.py``.
 
 Every array test runs on both backends (the ``backend`` fixture) and both precisions, with

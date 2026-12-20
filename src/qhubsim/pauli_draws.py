@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Pauli-channel draws for the tableau routes, bit-packed across shots.
 
 NumPy only, host side. ``pauli_words`` is the draw both tableau routes make (the static

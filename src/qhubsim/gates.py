@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Stdgate matrices and the gate modifiers ``ctrl`` / ``negctrl`` / ``inv`` / ``pow``.
 
 Host side, NumPy complex128; every public function that returns a matrix returns a new

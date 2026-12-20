@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """StateBatch: a batch of state vectors and the kernels that apply gates to it.
 
 This is the one array code path of QhubSim-lite. Every method takes its array module from

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The examples of ``README.md``, ``README.en.md`` and ``docs/*.md``, executed, so the
 documentation cannot drift from the code.
 

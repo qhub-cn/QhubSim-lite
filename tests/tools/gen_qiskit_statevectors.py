@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Qiskit's state vectors of the convention circuits, a second external pin for QhubSim-lite.
 
 For each circuit file, every line holding a ``measure`` is dropped, the rest is read by

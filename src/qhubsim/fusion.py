@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Circuit-level gate fusion: noiseless gates into diagonal / controlled / dense blocks.
 
 One greedy, commutation-aware pass over the op stream. Host side, NumPy complex128.

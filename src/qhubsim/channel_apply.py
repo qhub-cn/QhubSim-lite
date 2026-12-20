@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Noise channels applied to the rows of a ``qhubsim.state.StateBatch``.
 
 ``apply_channel`` applies one ``@noise`` channel occurrence to every row of a batch, each

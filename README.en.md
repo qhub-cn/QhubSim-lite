@@ -6,15 +6,16 @@
 [![Docs](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/pages.yml/badge.svg?branch=main)](https://qhub-cn.github.io/QhubSim-lite/)
 [![Release](https://img.shields.io/github/v/release/qhub-cn/QhubSim-lite)](https://github.com/qhub-cn/QhubSim-lite/releases)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/LICENSE)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/LICENSE)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![mypy: strict](https://img.shields.io/badge/mypy-strict-blue)](https://mypy-lang.org)
 
 [简体中文](README.md) | **English**
 
-QhubSim-lite is a quantum circuit simulator written in pure Python. It supports a subset of
-OpenQASM 3, noise and mid-circuit measurement. The CPU backend uses NumPy; the GPU backend
-uses CuPy on a single NVIDIA or AMD GPU.
+QhubSim-lite is the open-source lightweight edition of QhubSim. It is at its best on one
+machine with one GPU: the GPU backend supports NVIDIA and AMD cards through CuPy, and it
+also runs on a CPU alone. It is written in pure Python and supports a subset of OpenQASM 3,
+noise and mid-circuit measurement.
 
 - **Three methods.** State vector, density matrix and stabilizer tableau. A circuit of
   Clifford gates whose only noise is Pauli channels runs on the
@@ -24,7 +25,7 @@ uses CuPy on a single NVIDIA or AMD GPU.
   matrix.
 - **Dynamic circuits.** Mid-circuit measurement, `reset` and `if`/`else` based on measurement
   results.
-- **Few dependencies.** On a CPU it needs only NumPy.
+- **Few dependencies.** On a CPU it needs only NumPy; on a GPU it also needs CuPy.
 
 ## Install
 
@@ -127,7 +128,37 @@ Each page covers one subject and is reached from here:
 | [Design](docs/design.md) | how it works inside and why; read before changing the engine |
 | [Contributing](docs/contributing.md) | set-up, the checks before a commit, tests, docstring style |
 
+## Platforms and the full edition
+
+Apple silicon is not yet supported as a target, and speed there is very limited.
+
+Visit [qhub.cn](https://qhub.cn): in the first quarter of 2027 the **Liangshu cloud
+platform** (量枢云平台) will offer the full simulator, running on H200 GPUs.
+
+## Citation
+
+If QhubSim-lite helps your work, please cite:
+
+```bibtex
+@article{liu2026qsimadv,
+  title         = {{QSimAdv}: A Late-Bound, Vendor-Agnostic Architecture for
+                   High-Performance Quantum-Circuit Simulation},
+  author        = {Liu, Shusen and Elahi, Pascal Jahan and Sun, Wenyun and Lv, Shenjin
+                   and Shan, Xiaohan and Varetto, Ugo},
+  year          = {2026},
+  eprint        = {2608.16940},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph},
+  url           = {https://arxiv.org/abs/2608.16940}
+}
+```
+
+## Contact
+
+Shusen Liu: <shusen88.liu@gmail.com>
+
 ## Licence
 
-Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright © 2025-2026
-Beijing Zhongke Liangshu Technology Co., Ltd.
+GNU Affero General Public License, version 3 or any later version (AGPL-3.0-or-later); see
+[LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright © 2025-2026 Beijing Zhongke Liangshu
+Technology Co., Ltd.

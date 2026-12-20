@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Build the sdist and the wheel, check what they hold, install the wheel into a clean
 # environment and run the documentation's and the command line's tests against it. The two
 # files are left in the artifact `dist`. Called by ci.yml on every change and by release.yml

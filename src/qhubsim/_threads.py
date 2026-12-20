@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """A thread pool for the NumPy backend's passes over the state.
 
 NumPy runs a copy, a transpose-copy or an element-wise operation on one core, and only a

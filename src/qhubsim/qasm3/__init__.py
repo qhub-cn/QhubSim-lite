@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Parse OpenQASM 3 source into circuit operations.
 
 ``parse`` returns a ``qhubsim.ir.Circuit``. ``docs/qasm3.md`` describes the accepted

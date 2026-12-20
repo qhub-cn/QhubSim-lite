@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Store simulation results and serialize them as JSON.
 
 A counts key has one character per classical bit, with bit 0 on the right. Bits

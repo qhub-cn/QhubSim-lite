@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The CPU backend's thread pool (``qhubsim._threads``): how a pass is cut, that every piece
 runs exactly once, errors, and the thread count's sources."""
 

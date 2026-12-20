@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Every pull request and every push to main, in three stages; a stage starts when the one
 # before it has passed:
 #   1. lint      ruff, mypy --strict, interrogate

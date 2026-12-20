@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The nine ``@noise.*`` channels as explicit mixed-unitary or Kraus descriptions.
 
 Host side, NumPy complex128. The channels, their positional arguments and operators:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Dynamic circuits: ``shot_branching`` (noiseless) and ``batched_trajectory_dynamic``
 (with ``@noise``).
 

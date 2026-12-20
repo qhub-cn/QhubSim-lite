@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # The whole suite on one of the organisation's own Linux machines, on every push to main and
 # by hand. It never runs for a pull request: only code that a maintainer has reviewed and
 # landed on main runs on our machines. The job installs its own uv and Python (the runner

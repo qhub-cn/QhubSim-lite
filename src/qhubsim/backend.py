@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Select NumPy on the CPU or CuPy on one CUDA or ROCm GPU.
 
 ``get_backend("auto")`` uses CuPy if it imports, finds a device and passes a

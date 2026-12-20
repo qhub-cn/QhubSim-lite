@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Gate matrices, gate modifiers and the IR dataclasses (host side: NumPy complex128).
 
 Conventions under test: a gate matrix's index bit i is ``qubits[i]`` (LSB first), so a

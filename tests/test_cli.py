@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The command line: ``python -m qhubsim`` and the ``qhubsim`` console script.
 
 Most cases run the CLI in a subprocess (``sys.executable -m qhubsim``) on the CPU,

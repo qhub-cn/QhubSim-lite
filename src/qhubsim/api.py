@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Run circuits from OpenQASM 3 text or a file path.
 
 ``simulate`` reads and parses the source, then calls ``qhubsim.engine.run`` for

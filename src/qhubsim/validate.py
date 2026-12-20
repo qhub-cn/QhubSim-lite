@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Check a circuit against the rules the engines rely on.
 
 ``validate`` accepts parsed and hand-built circuits. The parser already enforces most

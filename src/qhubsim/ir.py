@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Represent a circuit as the operations the parser produces and the engine runs.
 
 A ``Circuit`` holds a tuple of operations over global qubit and classical-bit indices;

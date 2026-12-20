@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Check a pytest JUnit report from a machine without a GPU.
 
     python .github/scripts/check_junit.py REPORT.xml [--floor N | --floor-file FILE]

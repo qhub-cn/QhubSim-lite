@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Helpers the simulation routes share.
 
 A route's output record, the lowering of a noisy gate, the walk of a static circuit's gates

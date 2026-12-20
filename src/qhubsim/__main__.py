@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """``python -m qhubsim``: the command line of ``qhubsim.cli``.
 
 The same program as the installed ``qhubsim`` command: it calls

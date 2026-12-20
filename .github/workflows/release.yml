@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # A release from a tag v<version>, in three stages:
 #   1. version   the tag names qhubsim.__version__, and CHANGELOG.md has that version's entry
 #   2. package   the sdist and the wheel, built, checked and run (package.yml, as in CI)

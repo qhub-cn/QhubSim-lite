@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The command line: ``qhubsim --input circuit.qasm --output result.json [options]``.
 
 Also ``python -m qhubsim``. A flag is given as ``--name value`` or ``--name=value``, with

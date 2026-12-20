@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Brute-force references for the state kernels: NumPy complex128, obviously correct, N <= 12.
 
 Nothing here imports :mod:`qhubsim.state`; every routine works on the flat index with

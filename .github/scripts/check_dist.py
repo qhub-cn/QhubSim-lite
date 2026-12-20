@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Check what the built sdist and wheel hold.
 
     python .github/scripts/check_dist.py DIST_DIR
@@ -53,8 +53,8 @@ def check_wheel(path: Path, ver: str) -> list[str]:
                  if {"tests", "docs", ".github"} & set(n.split("/")[:-1])
                  or n.endswith((".pyc", ".orig", ".rej"))]
     fields = set(meta.splitlines())
-    for want in (f"Version: {ver}", "License-Expression: Apache-2.0", "License-File: LICENSE",
-                 "License-File: NOTICE", "Requires-Python: >=3.10"):
+    for want in (f"Version: {ver}", "License-Expression: AGPL-3.0-or-later",
+                 "License-File: LICENSE", "License-File: NOTICE", "Requires-Python: >=3.10"):
         if want not in fields:
             problems.append(f"METADATA lacks '{want}'")
     if not any(f.startswith("Project-URL: Source, https://github.com/qhub-cn/QhubSim-lite")

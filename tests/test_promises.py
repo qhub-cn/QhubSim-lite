@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Documented promises that no other test held: one test (or a few) per sentence.
 
 Each test names the file (the README, or a reference file under ``docs/``) and the statement

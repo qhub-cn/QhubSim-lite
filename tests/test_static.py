@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The static noiseless route end to end: engine, result object and Python API.
 
 State vectors are compared with a brute-force walk of the UNFUSED parsed gates
@@ -691,7 +691,7 @@ def test_package_files() -> None:
     notice = (root / "NOTICE").read_text(encoding="utf-8")
     assert "Copyright (c) 2025-2026 Beijing Zhongke Liangshu Technology Co., Ltd." in notice
     assert "北京中科量枢科技有限公司" in notice
-    spdx = "# SPDX-License-Identifier: Apache-2.0"
+    spdx = "# SPDX-License-Identifier: AGPL-3.0-or-later"
     scripts = [p for pattern in ("src/qhubsim/**/*.py", "tests/*.py", "tests/tools/*.py",
                                  ".github/scripts/*")
                for p in sorted(root.glob(pattern))]

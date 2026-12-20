@@ -8,7 +8,7 @@ name = "qhubsim-lite"
 dynamic = ["version"]
 description = "Pure-Python (NumPy / CuPy) OpenQASM 3 simulator: state vector, density matrix and stabilizer tableau"
 readme = "README.md"
-license = "Apache-2.0"
+license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Shusen Liu", email = "liushusen@qhub.cn" }]
 maintainers = [{ name = "Shusen Liu", email = "liushusen@qhub.cn" }]

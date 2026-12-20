@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The engine: plan a circuit's route and run it on a ``qhubsim.state.StateBatch``.
 
 ``run`` does, in order:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sampling: draw basis-state indices from ``|ψ|²`` and count them as Qiskit-style keys.
 
 Two-level sampler

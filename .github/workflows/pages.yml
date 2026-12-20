@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # The documentation site on GitHub Pages: built with Sphinx from docs/ on every push to main,
 # with the test coverage of the NumPy run under coverage/ (the report, and badge.json for the
 # README's badge),

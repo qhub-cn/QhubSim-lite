@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The dynamic routes: ``if``/``else``, ``reset``, or a qubit used after its measurement.
 
 * ``shot_branching`` (noiseless): one row starts with all the shots; a measurement splits

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Cross-validation against reference counts for the circuits of ``tests/fixtures/circuits``.
 
 ``tests/golden/<name>.json`` are reference results recorded from an independent

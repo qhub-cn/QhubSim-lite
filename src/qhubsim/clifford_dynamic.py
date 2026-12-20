@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The dynamic Clifford tableau: the ``stabilizer_dynamic`` route.
 
 A dynamic circuit (``if``/``else``, ``reset``, a qubit used after its measurement) whose gates

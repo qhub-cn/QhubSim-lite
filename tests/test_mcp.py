@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The MCP server's tools, called as the plain functions they are, and its registration.
 
 The tools answer with JSON objects: ``status`` ``"ok"`` or ``"error"``, never an exception

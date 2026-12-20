@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Expose circuit tools through the Model Context Protocol over stdio.
 
 Start the server with ``qhubsim-mcp`` or ``python -m qhubsim.mcp_server``.

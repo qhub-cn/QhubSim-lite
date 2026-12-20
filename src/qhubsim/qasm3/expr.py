@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Constant expressions: a precedence-climbing evaluator of OpenQASM 3 constants.
 
 Grammar (constants only; there are no classical variables):

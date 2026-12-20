@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The OpenQASM 3 front end: lexer, constant expressions, parser -> IR, and validate().
 
 The dialect and its error codes are those ``docs/qasm3.md`` describes. Host side only (NumPy).

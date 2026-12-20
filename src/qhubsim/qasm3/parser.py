@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Parse OpenQASM 3 text into a ``qhubsim.ir.Circuit``.
 
 ``docs/qasm3.md`` describes the accepted dialect. Statements map to operations as follows:

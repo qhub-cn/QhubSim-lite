@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The Clifford tableau and the static ``stabilizer`` route.
 
 Gate and channel recognition, the Aaronson-Gottesman tableau, and the static ``stabilizer``

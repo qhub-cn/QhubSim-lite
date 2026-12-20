@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """High-statistics bias detectors: the sampler and every fixed channel, at sample sizes
 where a 1 % relative bias of an outcome probability near 0.3 is more than 5σ (average
 mode's channel weights excepted, below).

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # A security scan every day, on every pull request and by hand:
 #   dependencies  pip-audit: known vulnerabilities in what the package installs, with the
 #                 `mcp` extra, against the PyPI advisory database

@@ -2,4 +2,9 @@ QhubSim-lite
 Copyright (c) 2025-2026 Beijing Zhongke Liangshu Technology Co., Ltd.
 (北京中科量枢科技有限公司).
 
-QhubSim-lite is licensed under the Apache License, Version 2.0 (see LICENSE).
+QhubSim-lite is free software: you can redistribute it and/or modify it under the terms
+of the GNU Affero General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. It is distributed
+in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the full
+text.

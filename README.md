@@ -6,18 +6,18 @@
 [![Docs](https://github.com/qhub-cn/QhubSim-lite/actions/workflows/pages.yml/badge.svg?branch=main)](https://qhub-cn.github.io/QhubSim-lite/)
 [![Release](https://img.shields.io/github/v/release/qhub-cn/QhubSim-lite)](https://github.com/qhub-cn/QhubSim-lite/releases)
 [![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/LICENSE)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](https://github.com/qhub-cn/QhubSim-lite/blob/main/LICENSE)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![mypy: strict](https://img.shields.io/badge/mypy-strict-blue)](https://mypy-lang.org)
 
 **简体中文** | [English](README.en.md)
 
-QhubSim-lite 是用纯 Python 编写的量子线路模拟器，支持 OpenQASM 3 子集、噪声和中途测量。CPU 后端使用 NumPy，单块 NVIDIA 或 AMD GPU 后端使用 CuPy。
+QhubSim-lite 是 QhubSim 的开源轻量版，在单机单卡上表现最好：GPU 后端通过 CuPy 支持 NVIDIA 和 AMD 显卡，也可以只用 CPU。它用纯 Python 编写，支持 OpenQASM 3 子集、噪声和中途测量。
 
 - **三种模拟方法**：态矢量、密度矩阵和稳定子表（tableau）。只含 Clifford 门、噪声只有 Pauli 信道的线路默认走[稳定子表](docs/methods.md#the-stabilizer-tableau)，最多可到 4096 个量子比特。
 - **噪声**：九种信道，包括可以自己写 Kraus 算符的 `kraus`。噪声默认按轨迹采样，静态线路也可以用密度矩阵精确计算。
 - **动态线路**：中途测量、`reset`，以及按测量结果分支的 `if`/`else`。
-- **依赖少**：在 CPU 上只需要 NumPy。
+- **依赖少**：在 CPU 上只需要 NumPy，在 GPU 上额外需要 CuPy。
 
 ## 安装
 
@@ -109,6 +109,34 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 | [Design](docs/design.md) | 内部实现与取舍，改引擎前读 |
 | [Contributing](docs/contributing.md) | 开发环境、提交前的检查、测试、文档字符串规范 |
 
+## 平台与全量版
+
+Apple 芯片的机器尚未适配，速度非常有限。
+
+欢迎访问 [qhub.cn](https://qhub.cn)：2027 年第一季度，**量枢云平台**将上线在 H200 上运行的全量版模拟器。
+
+## 引用
+
+如果 QhubSim-lite 对你的工作有帮助，请引用：
+
+```bibtex
+@article{liu2026qsimadv,
+  title         = {{QSimAdv}: A Late-Bound, Vendor-Agnostic Architecture for
+                   High-Performance Quantum-Circuit Simulation},
+  author        = {Liu, Shusen and Elahi, Pascal Jahan and Sun, Wenyun and Lv, Shenjin
+                   and Shan, Xiaohan and Varetto, Ugo},
+  year          = {2026},
+  eprint        = {2608.16940},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph},
+  url           = {https://arxiv.org/abs/2608.16940}
+}
+```
+
+## 联系
+
+Shusen Liu：<shusen88.liu@gmail.com>
+
 ## 许可证
 
-Apache License 2.0，见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。版权所有 © 2025-2026 北京中科量枢科技有限公司。
+GNU Affero 通用公共许可证第 3 版或更高版本（AGPL-3.0-or-later），见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。版权所有 © 2025-2026 北京中科量枢科技有限公司。

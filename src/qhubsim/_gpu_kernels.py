@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Device kernels of the CuPy backend that the array operations do not express in one pass.
 
 ``StateBatch`` applies a gate with the array operations NumPy and CuPy share: a

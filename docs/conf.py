@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sphinx configuration of the QhubSim-lite documentation.
 
 Build the site with ``sphinx-build -W -b html docs docs/_build/html`` after
