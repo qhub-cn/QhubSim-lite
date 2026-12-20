@@ -36,8 +36,8 @@ pip install git+https://github.com/qhub-cn/QhubSim-lite.git
 ```
 
 To use a GPU, install the CuPy build that matches your system, for example
-`pip install cupy-cuda13x` for CUDA 13. The [installation guide](docs/install.md) covers
-CUDA 12, AMD GPUs and how to check GPU availability.
+`pip install cupy-cuda13x` for CUDA 13. The [installation guide](docs/install.md) walks
+through CuPy for CUDA 12 and for AMD GPUs, and confirms that the GPU is found.
 
 ## Quick start
 

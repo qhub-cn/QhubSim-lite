@@ -27,7 +27,7 @@ QhubSim-lite 是 QhubSim 的开源轻量版，在单机单卡上表现最好：G
 pip install git+https://github.com/qhub-cn/QhubSim-lite.git
 ```
 
-要用 GPU，再装一个和本机环境匹配的 CuPy，例如 CUDA 13 对应 `pip install cupy-cuda13x`。CUDA 12、AMD GPU 的安装与 GPU 检查见[安装文档](docs/install.md)。
+要用 GPU，再装一个和本机环境匹配的 CuPy，例如 CUDA 13 对应 `pip install cupy-cuda13x`。[安装文档](docs/install.md)引导安装 CUDA 12、AMD GPU 对应的 CuPy，并确认 GPU 已被识别。
 
 ## 快速上手
 
