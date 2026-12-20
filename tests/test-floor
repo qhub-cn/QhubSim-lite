@@ -1,0 +1,4 @@
+# The fewest tests a run of the whole suite must run (passed + skipped + failed + errors),
+# checked by the whole-suite job of .github/workflows/ci.yml. Raise it when tests are added;
+# lower it only when tests are removed on purpose, saying so in the commit.
+2754

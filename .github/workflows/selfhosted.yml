@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The whole suite on one of the organisation's own Linux machines, on every push to main and
+# by hand. It never runs for a pull request: only code that a maintainer has reviewed and
+# landed on main runs on our machines. The job installs its own uv and Python (the runner
+# account has no sudo). When the machine has an NVIDIA GPU, the matching CuPy is installed
+# and QHUBSIM_REQUIRE_GPU=1 makes every CuPy case run on it; without one the CuPy cases are
+# skipped, as on GitHub's runners.
+name: Self-hosted
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      python:
+        description: "The Python version"
+        type: string
+        default: "3.12"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selfhosted-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    name: whole suite
+    # No machine is named: any of our Linux runners takes the job, x86-64 or arm64.
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 45
+    env:
+      PYTHON: ${{ inputs.python || '3.12' }}
+      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.venv
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The machine
+        run: |
+          echo "runner $RUNNER_NAME ($RUNNER_ENVIRONMENT, $RUNNER_OS $RUNNER_ARCH), user $(id -un)"
+          nproc; free -g | sed -n 2p
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - name: Install
+        run: |
+          rm -rf .venv
+          uv venv --managed-python --python "$PYTHON" .venv
+          uv pip install --python .venv/bin/python -e ".[test]"
+      - name: CuPy, when the machine has an NVIDIA GPU
+        run: |
+          if ! command -v nvidia-smi >/dev/null || ! nvidia-smi >/dev/null 2>&1; then
+              echo "no usable NVIDIA GPU: the CuPy cases will be skipped"
+              exit 0
+          fi
+          nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+          # The driver's CUDA version: in the table's header up to driver 5xx ("CUDA Version:
+          # 12.4"), in `nvidia-smi --version` from 6xx on ("CUDA UMD version    : 13.5").
+          cuda=$({ nvidia-smi; nvidia-smi --version; } 2>/dev/null \
+              | sed -n -E 's/.*CUDA (UMD )?[Vv]ersion *: *([0-9]+)\..*/\2/p' | head -n 1)
+          case "$cuda" in
+              12|13) wheel="cupy-cuda${cuda}x" ;;
+              *) echo "::error::the driver reports CUDA '$cuda'; CuPy wheels exist for 12 and 13"; exit 1 ;;
+          esac
+          uv pip install --python .venv/bin/python "$wheel"
+          echo "QHUBSIM_REQUIRE_GPU=1" >> "$GITHUB_ENV"
+      - name: The backend in use
+        run: |
+          .venv/bin/python -c "import qhubsim; from qhubsim.backend import get_backend; b = get_backend('auto'); print(qhubsim.__version__, b.name, b.device)"
+      - name: pytest
+        run: .venv/bin/python -m pytest -ra --durations=15 --junitxml=junit.xml
+      - name: The test count
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python .github/scripts/check_junit.py junit.xml --floor-file tests/test-floor --min-gpu-skips ${{ env.QHUBSIM_REQUIRE_GPU == '1' && '0' || '741' }}

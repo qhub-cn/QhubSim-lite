@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "qhubsim": {
+      "command": "qhubsim-mcp"
+    }
+  }
+}

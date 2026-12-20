@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Every pull request and every push to main, in three stages; a stage starts when the one
+# before it has passed:
+#   1. lint      ruff, mypy --strict, interrogate
+#   2. test      the suite on NumPy: the oldest supported Python and NumPy, the newest NumPy,
+#                and the whole suite with the slow tests and the test-count floor
+#      coverage  the suite again under coverage.py, lines and branches, with a floor
+#      docs      the site, warnings as errors
+#   3. package   the sdist and the wheel, built, checked and run (package.yml)
+# The last job, `CI`, passes only when every stage did: it is the one status to require.
+# Every job's name says what it runs, and every job writes what it found to the run's summary
+# page. All jobs run directly on GitHub's Ubuntu virtual machine, in no container: the
+# package is pure Python, so one wheel serves every platform.
+# GitHub's runners have no GPU: the suite's CuPy cases are skipped here, and each test job
+# checks that they were collected and skipped for that reason (.github/scripts/check_junit.py).
+# docs/contributing.md, "Testing on a GPU", says how to run them.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"          # Mondays: catches a new NumPy or pytest that breaks the suite
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  lint:
+    name: lint · ruff, mypy --strict, docstrings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install the package and the lint tools
+        run: python -m pip install -e ".[lint]"
+      - name: ruff check (lint and docstring style)
+        run: ruff check --output-format=github .
+      - name: mypy --strict
+        run: mypy
+      - name: Every function has a docstring
+        run: interrogate src
+      - name: Shell scripts parse
+        run: for f in .github/scripts/*.sh; do bash -n "$f"; done
+
+  docs:
+    name: docs · Sphinx site, warnings as errors
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install the package and Sphinx
+        run: python -m pip install -e ".[docs]"
+      - name: Build the site, warnings as errors
+        run: sphinx-build -W -b html docs docs/_build/html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: docs/_build/html/
+          if-no-files-found: error
+          retention-days: 14
+
+  test:
+    name: ${{ matrix.label }}
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The GPU-skip floors are the CuPy cases the suite holds: 741 in the whole suite, 729
+        # of them outside the slow tests (raise them with the tests).
+        include:
+          # The floors of pyproject.toml: Python 3.10 and NumPy 1.26.
+          - python: "3.10"
+            numpy: "numpy==1.26.*"
+            label: "test · Python 3.10 + NumPy 1.26 (oldest supported), fast tests"
+            pytest-args: "-m 'not slow'"
+            check-args: "--min-gpu-skips 729"
+          - python: "3.11"
+            numpy: "numpy"
+            label: "test · Python 3.11 + newest NumPy, fast tests"
+            pytest-args: "-m 'not slow'"
+            check-args: "--min-gpu-skips 729"
+          # The same tests under coverage.py: lines and branches (`branch = true` in
+          # pyproject.toml), failing below `fail_under` there.
+          - python: "3.12"
+            numpy: "numpy"
+            label: "coverage · lines and branches, Python 3.12, fast tests"
+            pytest-args: "-m 'not slow' --cov --cov-report=term --cov-report=xml --cov-report=html"
+            coverage: true
+            check-args: "--min-gpu-skips 729"
+          # The newest Python and NumPy: the whole suite, the slow tests included, at least
+          # the test count of tests/test-floor.
+          - python: "3.13"
+            numpy: "numpy"
+            label: "test · Python 3.13 + newest NumPy, whole suite and test count"
+            pytest-args: ""
+            check-args: "--floor-file tests/test-floor --min-gpu-skips 741"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        env:
+          NUMPY_SPEC: ${{ matrix.numpy }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]" "$NUMPY_SPEC"
+          python -m pip install --upgrade --upgrade-strategy only-if-needed "$NUMPY_SPEC"
+          python -m pip list | grep -i -E '^(numpy|pytest|qhubsim-lite) '
+      - name: pytest
+        env:
+          PYTEST_ARGS: ${{ matrix.pytest-args }}
+        run: eval "python -m pytest -ra --durations=15 --junitxml=junit.xml $PYTEST_ARGS"
+      - name: The CuPy cases were skipped for the missing GPU, and counted
+        if: ${{ !cancelled() }}
+        env:
+          CHECK_ARGS: ${{ matrix.check-args }}
+          JOB_LABEL: ${{ matrix.label }}
+        run: |
+          {
+              echo "### $JOB_LABEL"
+              echo
+              python -m pip list | grep -i -E '^(numpy|pytest) ' | sed 's/^/- /'
+              echo '```'
+              rc=0
+              eval "python .github/scripts/check_junit.py junit.xml $CHECK_ARGS" || rc=$?
+              echo '```'
+              exit "$rc"          # the group is a pipeline stage: with pipefail the step fails
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Coverage
+        if: ${{ matrix.coverage && !cancelled() }}
+        run: |
+          {
+              echo '### Coverage, lines and branches'
+              echo
+              echo 'Measured on NumPy; the code only CuPy runs is not reached here. The job'
+              echo 'fails below `fail_under` of `pyproject.toml`.'
+              echo
+              python -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report | tail -n 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.coverage && !cancelled() }}
+        with:
+          name: coverage
+          path: |
+            coverage.xml
+            htmlcov/
+          retention-days: 14
+
+  package:
+    name: package
+    needs: [test, docs]
+    uses: ./.github/workflows/package.yml
+
+  ci:
+    name: CI
+    if: ${{ always() }}
+    needs: [lint, test, docs, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every stage passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "lint, test, docs, package: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

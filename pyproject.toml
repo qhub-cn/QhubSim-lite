@@ -1,0 +1,145 @@
+[build-system]
+# 77: the first setuptools that reads a PEP 639 SPDX `license` string and `license-files`.
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qhubsim-lite"
+dynamic = ["version"]
+description = "Pure-Python (NumPy / CuPy) OpenQASM 3 simulator: state vector, density matrix and stabilizer tableau"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Shusen Liu", email = "liushusen@qhub.cn" }]
+maintainers = [{ name = "Shusen Liu", email = "liushusen@qhub.cn" }]
+requires-python = ">=3.10"
+keywords = [
+    "quantum computing", "quantum circuit simulator", "OpenQASM 3", "state vector",
+    "density matrix", "stabilizer", "noise", "NumPy", "CuPy", "GPU",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: Chinese (Simplified)",
+    "Natural Language :: English",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Quantum Computing",
+    "Typing :: Typed",
+]
+# CuPy is optional and not listed: its wheel depends on the GPU stack (cupy-cuda12x,
+# cupy-cuda13x, or amd-cupy from AMD's index), so the user installs the matching one.
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2"]                 # the MCP server, `qhubsim-mcp`
+test = ["pytest>=7.4", "pytest-cov>=5", "mcp>=2"]
+lint = ["ruff==0.15.15", "mypy>=1.13", "interrogate>=1.7", "mcp>=2"]
+docs = [
+    "sphinx>=8.1", "furo>=2024.8", "myst-parser>=4.0", "sphinx-design>=0.6",
+    "sphinx-copybutton>=0.5",
+]
+
+[project.urls]
+Homepage = "https://github.com/qhub-cn/QhubSim-lite"
+Documentation = "https://qhub-cn.github.io/QhubSim-lite/"
+Source = "https://github.com/qhub-cn/QhubSim-lite"
+Issues = "https://github.com/qhub-cn/QhubSim-lite/issues"
+Changelog = "https://github.com/qhub-cn/QhubSim-lite/blob/main/CHANGELOG.md"
+
+[project.scripts]
+qhubsim = "qhubsim.cli:main"
+qhubsim-mcp = "qhubsim.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qhubsim = ["py.typed"]   # PEP 561: the package ships its type hints
+
+[tool.setuptools.dynamic]
+version = { attr = "qhubsim.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p pytester"   # tests/test_backend.py checks the conftest's GPU contract with it
+markers = [
+    "slow: the fp32 sampler tail case (about 1 GiB and several seconds), the high-statistics bias detectors of tests/test_bias.py (10^6 to 10^7 samples each) and the wall-clock bounds of the tableau routes; run by default, -m 'not slow' leaves them out",
+]
+
+[tool.coverage.run]
+source_pkgs = ["qhubsim"]
+branch = true
+
+[tool.coverage.report]
+# Measured on NumPy, where the code that only CuPy runs (_gpu_kernels.py, parts of
+# backend.py) is not reached: 95 % when the floor was set.
+fail_under = 93
+exclude_also = ["if TYPE_CHECKING:"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+preview = true                      # only for the DOC rules selected by name below
+
+[tool.ruff.lint]
+explicit-preview-rules = true
+select = [
+    "E", "W", "F",                  # pycodestyle, pyflakes
+    "I",                            # import order
+    "B", "C4", "PIE", "SIM",        # likely bugs and needless constructs
+    "UP",                           # idioms of the oldest supported Python (3.10)
+    "RUF",
+    "D", "D417",                    # docstrings, Google style
+    "DOC201", "DOC402",             # Returns and Yields sections are present
+]
+ignore = [
+    "E741",                         # `l` is the conventional name of a Pauli-string index
+    "B905",                         # zip() without strict=: the lengths are equal by construction
+    "RUF001", "RUF002", "RUF003",   # ×, − and Greek letters are meant
+    "D105", "D107",                 # the class docstring documents its constructor and operators
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["qhubsim"]
+known-local-folder = ["conftest", "memtrack", "reference"]    # helper modules beside the tests
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests are named for what they check; a fixture imported from tests/memtrack.py is
+# redefined by the argument that uses it; literal spellings there are kept as written.
+"tests/**" = ["D", "DOC", "F811", "C408", "C416", "RUF005", "RUF015", "RUF043", "SIM115"]
+".github/scripts/*" = ["D", "DOC"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.10"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["cupy", "cupy.*", "cupyx", "cupyx.*"]   # CuPy ships no type stubs
+ignore_missing_imports = true
+
+[tool.interrogate]
+# Every module, class, method and function of the package has a docstring, private and
+# nested ones included.
+fail-under = 100
+ignore-init-method = true
+ignore-magic = true
+exclude = ["tests", "docs", ".github"]
+verbose = 1
+
+[tool.bandit]
+# B101: `assert` states internal invariants; errors a user can cause are raised as QhubSimError.
+skips = ["B101"]

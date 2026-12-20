@@ -1,0 +1,13 @@
+{
+  "reference_run": "reference-2026-10",
+  "seed": 0,
+  "shots": 10000,
+  "input_sha256": "8ad86baf75030c1d40953917303cddcad405915d0b584bca0fe407008bc702ce",
+  "counts": {
+    "00": 4961,
+    "11": 5039
+  },
+  "metadata": {
+    "noise_present": false
+  }
+}
