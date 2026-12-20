@@ -168,7 +168,7 @@ def lower_dynamic(circuit: Circuit) -> DynamicProgram:
 
     Raises:
         InternalError: A gate that is not Clifford or a channel that is not Pauli (the route
-            planner refuses those first) (``E_INTERNAL_INVARIANT``).
+            planner refuses those first) (``INTERNAL_INVARIANT``).
     """
     program = _lower(circuit, 0)
     instrs: list[Any] = []
@@ -423,7 +423,7 @@ class _Chunk:
 
         Raises:
             InternalError: If the chunk is on the full batch already
-                (``E_INTERNAL_INVARIANT``).
+                (``INTERNAL_INVARIANT``).
         """
         x, z, r = self.x, self.z, self.r
         if x is None or z is None or r is None:
@@ -515,7 +515,7 @@ class _Chunk:
 
         Raises:
             InternalError: A broken tableau: two stabilizers that anticommute, no generator
-                with Z on ``q``, or a sign that is not real (``E_INTERNAL_INVARIANT``).
+                with Z on ``q``, or a sign that is not real (``INTERNAL_INVARIANT``).
         """
         if self.x is None:
             return self._measure_full(q, column, act)
@@ -581,7 +581,7 @@ class _Chunk:
 
         Raises:
             InternalError: A broken tableau: two stabilizers that anticommute, no generator
-                with Z on ``q``, or a sign that is not real (``E_INTERNAL_INVARIANT``).
+                with Z on ``q``, or a sign that is not real (``INTERNAL_INVARIANT``).
         """
         n, s = self.n, self.count
         X, Z, R = cast(np.ndarray, self.X), cast(np.ndarray, self.Z), cast(np.ndarray, self.R)
@@ -679,7 +679,7 @@ class _Chunk:
 
         Raises:
             InternalError: For an instruction the tableau does not know
-                (``E_INTERNAL_INVARIANT``).
+                (``INTERNAL_INVARIANT``).
         """
         s = self.count
         pos = np.zeros(s, dtype=np.int64)
@@ -801,7 +801,7 @@ def run_dynamic(program: DynamicProgram, num_clbits: int, shots: int, outcome_ke
 
     Raises:
         InternalError: If the counts do not sum to ``shots``, or a tableau breaks an
-            invariant (``E_INTERNAL_INVARIANT``).
+            invariant (``INTERNAL_INVARIANT``).
     """
     chunk = chunk_shots(program, num_clbits, shots, free)
     keys = [channel_keys(c) for c in range(program.channels)]

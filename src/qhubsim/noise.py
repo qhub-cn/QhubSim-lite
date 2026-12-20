@@ -58,7 +58,7 @@ its operators must satisfy Σ K†K = I within 1e-6.
 Operator index bit i acts on the op's ``qubits[i]``, as a gate matrix does; a depolarizing
 branch index's base-4 digit j is the Pauli (0 I, 1 X, 2 Y, 3 Z) on ``qubits[j]``. A channel
 spans exactly the qubits of the op it decorates. Every argument problem is a
-``qhubsim.errors.CircuitError`` ``E_CIRCUIT_NOISE`` without a location; ``check_annotations``
+``qhubsim.errors.CircuitError`` ``CIRCUIT_NOISE`` without a location; ``check_annotations``
 adds the annotation's.
 
 A depolarizing channel also carries its ``probability``: the engine draws its branch from
@@ -179,7 +179,7 @@ class Channel:
 
 
 def _noise_error(reason: str, hint: str | None = None) -> CircuitError:
-    """Build the ``E_CIRCUIT_NOISE`` error every channel check raises.
+    """Build the ``CIRCUIT_NOISE`` error every channel check raises.
 
     Args:
         reason: The sentence naming the offending value.
@@ -216,7 +216,7 @@ def _require(name: str, args: Mapping[str, Any], key: str) -> float:
 
     Raises:
         CircuitError: If ``key`` is missing, or its value does not convert to a float
-            (``E_CIRCUIT_NOISE``).
+            (``CIRCUIT_NOISE``).
     """
     if key not in args:
         raise _noise_error(f"@noise.{name} is missing argument '{key}' (it takes: "
@@ -240,7 +240,7 @@ def _require_rate(name: str, param: str, p: float) -> float:
         ``p``, unchanged.
 
     Raises:
-        CircuitError: If ``p`` is outside [0, 1] or NaN (``E_CIRCUIT_NOISE``).
+        CircuitError: If ``p`` is outside [0, 1] or NaN (``CIRCUIT_NOISE``).
     """
     if not 0.0 <= p <= 1.0:        # NaN fails too
         raise _noise_error(f"@noise.{name}: {param} must be in [0, 1] (got {p:g})")
@@ -260,7 +260,7 @@ def _require_rate_sum(name: str, what: str, total: float) -> float:
 
     Raises:
         CircuitError: If ``total`` exceeds ``1 + RATE_SUM_ATOL`` or is NaN
-            (``E_CIRCUIT_NOISE``).
+            (``CIRCUIT_NOISE``).
     """
     if not total <= 1.0 + RATE_SUM_ATOL:
         raise _noise_error(f"@noise.{name}: {what} must not exceed 1 (got {total:g})")
@@ -278,7 +278,7 @@ def _integral_arity(v: float) -> int:
 
     Raises:
         CircuitError: If ``v`` is not finite, not a whole number, or outside
-            [1, ``MAX_NOISE_ARITY``] (``E_CIRCUIT_NOISE``).
+            [1, ``MAX_NOISE_ARITY``] (``CIRCUIT_NOISE``).
     """
     if not math.isfinite(v):
         raise _noise_error("@noise.depolarizing: bits must be a finite number")
@@ -301,7 +301,7 @@ def _require_depolarizing_rate(bits: int, p: float) -> None:
 
     Raises:
         CircuitError: If ``p`` is outside ``[0, 4^n / (4^n - 1)]`` or NaN
-            (``E_CIRCUIT_NOISE``).
+            (``CIRCUIT_NOISE``).
     """
     four_n = 4.0 ** bits
     pmax = four_n / (four_n - 1.0)
@@ -341,7 +341,7 @@ def _krauses(args: Mapping[str, Any]) -> list[np.ndarray]:
         CircuitError: If the list is missing or empty, an operator is not a numeric square
             matrix, the operators differ in dimension, an entry is not finite, the dimension
             is not ``2^k`` with ``1 <= k <= MAX_KRAUS_ARITY``, or the list is not trace
-            preserving (``E_CIRCUIT_NOISE``).
+            preserving (``CIRCUIT_NOISE``).
     """
     raw = args.get("krauses") or ()
     if len(raw) == 0:
@@ -393,7 +393,7 @@ def declared_width(name: str, args: Mapping[str, Any]) -> int:
         ragged or non-``2^k`` Kraus list), and the full check then says why.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_NOISE`` for a depolarizing ``bits`` that is missing, not a
+        CircuitError: ``CIRCUIT_NOISE`` for a depolarizing ``bits`` that is missing, not a
             number, or not a whole number in [1, ``MAX_NOISE_ARITY``].
     """
     if name == "depolarizing":
@@ -421,7 +421,7 @@ def _width_mismatch(name: str, bits: int, num_qubits: int) -> CircuitError:
         num_qubits: The width of the op it decorates.
 
     Returns:
-        The ``E_CIRCUIT_NOISE`` error, not raised, with a hint.
+        The ``CIRCUIT_NOISE`` error, not raised, with a hint.
     """
     return _noise_error(
         f"@noise.{name} spans {bits} qubit(s) but decorates an op acting on {num_qubits} "
@@ -437,7 +437,7 @@ def _check_kind(name: str) -> None:
         name: The channel kind.
 
     Raises:
-        CircuitError: If ``name`` is not a key of ``NOISE_KINDS`` (``E_CIRCUIT_NOISE``).
+        CircuitError: If ``name`` is not a key of ``NOISE_KINDS`` (``CIRCUIT_NOISE``).
     """
     if name not in NOISE_KINDS:
         raise _noise_error(f"unknown noise channel '@noise.{name}'; the channels are: "
@@ -457,7 +457,7 @@ def _check_declared(name: str, args: Mapping[str, Any], num_qubits: int) -> int:
 
     Raises:
         CircuitError: If a readable declared width differs from ``num_qubits``, or a
-            depolarizing ``bits`` is invalid (``E_CIRCUIT_NOISE``).
+            depolarizing ``bits`` is invalid (``CIRCUIT_NOISE``).
     """
     declared = declared_width(name, args)
     if declared > 0 and declared != num_qubits:
@@ -516,8 +516,8 @@ def _build(name: str, args: Mapping[str, Any], pauli_strings: bool = True) -> Ch
 
     Raises:
         CircuitError: For an unknown kind, a missing or out-of-range argument, or an invalid
-            Kraus list (``E_CIRCUIT_NOISE``).
-        InternalError: If a known kind has no builder here (``E_INTERNAL_INVARIANT``).
+            Kraus list (``CIRCUIT_NOISE``).
+        InternalError: If a known kind has no builder here (``INTERNAL_INVARIANT``).
     """
     if name == "depolarizing":
         bits = _integral_arity(_require(name, args, "bits"))
@@ -579,9 +579,9 @@ def make_channel(name: str, args: Mapping[str, Any], num_qubits: int, *,
         The channel, spanning ``num_qubits`` qubits.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_NOISE`` for an unknown kind, a missing or out-of-range
+        CircuitError: ``CIRCUIT_NOISE`` for an unknown kind, a missing or out-of-range
             argument, an invalid Kraus list, or a width other than ``num_qubits``.
-        InternalError: If a known kind has no builder (``E_INTERNAL_INVARIANT``; a bug).
+        InternalError: If a known kind has no builder (``INTERNAL_INVARIANT``; a bug).
     """
     _check_kind(name)
     _check_declared(name, args, num_qubits)
@@ -602,7 +602,7 @@ def check_annotation(name: str, args: Mapping[str, Any], num_qubits: int) -> Non
         num_qubits: The width of the op the channel decorates.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_NOISE``, as ``make_channel``.
+        CircuitError: ``CIRCUIT_NOISE``, as ``make_channel``.
         InternalError: As ``make_channel``.
     """
     _check_kind(name)
@@ -625,9 +625,9 @@ def check_annotations(annotations: Sequence[NoiseAnnotation], num_qubits: int) -
         num_qubits: The width of the op.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_NOISE`` on the first bad annotation.
+        CircuitError: ``CIRCUIT_NOISE`` on the first bad annotation.
         InternalError: An element that is not a ``NoiseAnnotation``
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     for ann in annotations:
         if not isinstance(ann, NoiseAnnotation):

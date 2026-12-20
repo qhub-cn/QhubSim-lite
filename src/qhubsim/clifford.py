@@ -309,7 +309,7 @@ def _table_from_images(k: int, images: Sequence[tuple[int, int]]) -> CliffordTab
 
     Raises:
         InternalError: If an image comes out not Hermitian, an odd power of i
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     size = 4 ** k
     mask = (1 << k) - 1
@@ -384,7 +384,7 @@ def clifford_table(matrix: np.ndarray) -> CliffordTable | None:
 
     Raises:
         InternalError: If ``matrix`` is not square with a power-of-two side of at least 2
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     m = np.ascontiguousarray(matrix, dtype=np.complex128)
     dim = m.shape[0] if m.ndim == 2 else 0
@@ -503,7 +503,7 @@ def pauli_channel(channel: Channel) -> PauliChannel | None:
     Raises:
         InternalError: If a depolarizing channel has no probability, another channel no
             operators, or the weights do not sum to a positive number
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     k = channel.num_qubits
     if channel.name == "depolarizing":
@@ -547,7 +547,7 @@ def _op_offence(op: Op, as_block: bool) -> str | None:
 
     Raises:
         InternalError: If an op's noise holds something other than a
-            ``qhubsim.noise.NoiseAnnotation`` (``E_INTERNAL_INVARIANT``).
+            ``qhubsim.noise.NoiseAnnotation`` (``INTERNAL_INVARIANT``).
     """
     if isinstance(op, Gate) and gate_table(op, as_block=as_block) is None:
         k = len(op.qubits)
@@ -676,7 +676,7 @@ def apply_table(x: np.ndarray, z: np.ndarray, r: np.ndarray, table: CliffordTabl
 
     Raises:
         InternalError: If the table is not the identity and ``qubits`` is not of its width
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     if table.is_identity:
         return
@@ -740,7 +740,7 @@ class Tableau:
         max_coins: The random measurements it has room for, at least 0.
 
     Raises:
-        InternalError: If ``num_qubits < 1`` or ``max_coins < 0`` (``E_INTERNAL_INVARIANT``).
+        InternalError: If ``num_qubits < 1`` or ``max_coins < 0`` (``INTERNAL_INVARIANT``).
 
     Attributes:
         num_qubits: The number of qubits n.
@@ -803,7 +803,7 @@ class Tableau:
         Raises:
             InternalError: A random outcome beyond ``max_coins``, or a broken tableau: two
                 stabilizers that anticommute, no generator with Z on ``q``, or a sign that is
-                not real (``E_INTERNAL_INVARIANT``).
+                not real (``INTERNAL_INVARIANT``).
         """
         n = self.num_qubits
         x, z, r, coins = self.x, self.z, self.r, self.coins
@@ -891,7 +891,7 @@ def terminal_forms(tableau: Tableau, qubits: Iterable[int]) -> TerminalForms:
         The forms, rows in ascending qubit order, over every coin the tableau has drawn.
 
     Raises:
-        InternalError: As ``Tableau.measure`` (``E_INTERNAL_INVARIANT``).
+        InternalError: As ``Tableau.measure`` (``INTERNAL_INVARIANT``).
     """
     qs = tuple(sorted({int(q) for q in qubits}))
     outs = [tableau.measure(q) for q in qs]
@@ -1023,7 +1023,7 @@ def lower_static(circuit: Circuit) -> StaticProgram:
     Raises:
         InternalError: A gate that is not Clifford or a channel that is not Pauli (the route
             planner refuses those first), or an op a static circuit cannot hold
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     steps: list[Any] = []
     gates = occurrence = 0
@@ -1254,7 +1254,7 @@ def run_static(program: StaticProgram, clbit_map: Sequence[int | None], shots: i
 
     Raises:
         InternalError: If no clbit reads a qubit, or the counts do not sum to ``shots``
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     n = program.num_qubits
     measured = sorted({q for q in clbit_map if q is not None})

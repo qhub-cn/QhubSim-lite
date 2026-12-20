@@ -101,7 +101,7 @@ def param_range(name: str) -> tuple[int, int]:
         ``(least, greatest)``; the two are equal except for ``cu``, which takes 3 or 4.
 
     Raises:
-        CircuitError: If ``name`` is not a stdgate (``E_CIRCUIT_UNKNOWN_IDENTIFIER``).
+        CircuitError: If ``name`` is not a stdgate (``CIRCUIT_UNKNOWN_IDENTIFIER``).
     """
     info = STDGATES.get(name)
     if info is None:
@@ -359,9 +359,9 @@ def gate_matrix(name: str, params: Sequence[float]) -> np.ndarray:
         i is the operand ``qubits[i]`` and a controlled gate's controls are the low bits.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_UNKNOWN_IDENTIFIER`` for a name not in ``STDGATES``,
-            ``E_CIRCUIT_ARITY`` for a parameter count outside ``param_range``,
-            ``E_CIRCUIT_EXPRESSION`` when the matrix has an entry that is not finite: finite
+        CircuitError: ``CIRCUIT_UNKNOWN_IDENTIFIER`` for a name not in ``STDGATES``,
+            ``CIRCUIT_ARITY`` for a parameter count outside ``param_range``,
+            ``CIRCUIT_EXPRESSION`` when the matrix has an entry that is not finite: finite
             angles whose sum overflows (``U(0, 1e308, 1e308)`` holds ``e^{i·inf}``), or a
             non-finite parameter.
     """
@@ -399,7 +399,7 @@ def _square(u: np.ndarray, what: str) -> np.ndarray:
 
     Raises:
         InternalError: If ``u`` is not a square matrix whose side is a power of two
-            (``E_INTERNAL_INVARIANT``).
+            (``INTERNAL_INVARIANT``).
     """
     m = np.asarray(u, dtype=np.complex128)
     n = m.shape[0] if m.ndim == 2 else 0
@@ -429,7 +429,7 @@ def controlled(u: np.ndarray, n_ctrl: int, neg: Sequence[bool] = ()) -> np.ndarr
 
     Raises:
         InternalError: ``n_ctrl < 0``, ``neg`` neither empty nor of length ``n_ctrl``, or
-            ``u`` not a ``2^k x 2^k`` matrix (``E_INTERNAL_INVARIANT``).
+            ``u`` not a ``2^k x 2^k`` matrix (``INTERNAL_INVARIANT``).
     """
     m = _square(u, "controlled")
     n_ctrl = int(n_ctrl)
@@ -589,9 +589,9 @@ def power(u: np.ndarray, p: float, factors: int = 1) -> np.ndarray:
         A new read-only complex128 array of ``u``'s shape.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_EXPRESSION`` for a non-finite ``p``, or when the
+        CircuitError: ``CIRCUIT_EXPRESSION`` for a non-finite ``p``, or when the
             eigendecomposition fails.
-        InternalError: ``u`` is not a ``2^k x 2^k`` matrix (``E_INTERNAL_INVARIANT``).
+        InternalError: ``u`` is not a ``2^k x 2^k`` matrix (``INTERNAL_INVARIANT``).
     """
     return power_with_factors(u, p, factors)[0]
 
@@ -614,9 +614,9 @@ def power_with_factors(u: np.ndarray, p: float, factors: int = 1) -> tuple[np.nd
         rounded-factor count.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_EXPRESSION`` for a non-finite ``p``, or when the
+        CircuitError: ``CIRCUIT_EXPRESSION`` for a non-finite ``p``, or when the
             eigendecomposition fails.
-        InternalError: ``u`` is not a ``2^k x 2^k`` matrix (``E_INTERNAL_INVARIANT``).
+        InternalError: ``u`` is not a ``2^k x 2^k`` matrix (``INTERNAL_INVARIANT``).
     """
     m = _square(u, "power")
     p = float(p)

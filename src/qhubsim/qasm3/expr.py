@@ -19,7 +19,7 @@ the float operands. Float arithmetic follows IEEE 754 (``1.0/0`` is inf)
 and only the final value must be finite.
 
 Parentheses, function calls and ``**`` exponents nest at most ``MAX_NESTING`` deep
-(``E_CIRCUIT_EXPRESSION`` at the token that opens the next level); a run of unary signs is
+(``CIRCUIT_EXPRESSION`` at the token that opens the next level); a run of unary signs is
 read in a loop and does not nest.
 """
 
@@ -229,7 +229,7 @@ class _ExprParser:
             at: The token that opens the level; an error points at it.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_EXPRESSION`` when the level would be deeper than
+            CircuitError: ``CIRCUIT_EXPRESSION`` when the level would be deeper than
                 ``MAX_NESTING``.
         """
         self.depth += 1
@@ -248,7 +248,7 @@ class _ExprParser:
             The value: an ``int`` within int64 or a finite ``float``.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_EXPRESSION`` at the expression's first token when the
+            CircuitError: ``CIRCUIT_EXPRESSION`` at the expression's first token when the
                 value is an infinite or NaN float; the errors of the grammar methods.
         """
         start = self.peek()
@@ -292,7 +292,7 @@ class _ExprParser:
             The value of the product.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_EXPRESSION`` at the ``/`` of an integer division by
+            CircuitError: ``CIRCUIT_EXPRESSION`` at the ``/`` of an integer division by
                 zero.
         """
         v = self.parse_unary()
@@ -395,9 +395,9 @@ class _ExprParser:
             The value of the atom.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_SYNTAX`` for a missing ``)`` or a token that cannot
-                start an expression; ``E_CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown function
-                or identifier; ``E_CIRCUIT_EXPRESSION`` past ``MAX_NESTING``.
+            CircuitError: ``CIRCUIT_SYNTAX`` for a missing ``)`` or a token that cannot
+                start an expression; ``CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown function
+                or identifier; ``CIRCUIT_EXPRESSION`` past ``MAX_NESTING``.
         """
         t = self.peek()
         if t.kind == NUMBER:
@@ -463,8 +463,8 @@ def evaluate(tokens: Sequence[Token], pos: int, env: Mapping[str, float] | None 
         of the first token after the expression.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_SYNTAX``, ``E_CIRCUIT_EXPRESSION`` or
-            ``E_CIRCUIT_UNKNOWN_IDENTIFIER``, located at the offending token.
+        CircuitError: ``CIRCUIT_SYNTAX``, ``CIRCUIT_EXPRESSION`` or
+            ``CIRCUIT_UNKNOWN_IDENTIFIER``, located at the offending token.
     """
     p = _ExprParser(tokens, pos, env or {}, filename)
     with deep_recursion():

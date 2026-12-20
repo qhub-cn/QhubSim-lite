@@ -10,7 +10,7 @@ A hand-rolled lexer. The rules:
 * numbers: decimal integers and floats (``1``, ``1.5``, ``.5``, ``2e-3``), single ``_``
   separators between the digits of the integer part, and the prefixed integers ``0x``,
   ``0X``, ``0b``, ``0B``, ``0o``; an exponent with no digits, a misplaced ``_`` and a literal
-  that overflows a double are ``E_CIRCUIT_EXPRESSION`` errors (an underflow reads as 0 or a
+  that overflows a double are ``CIRCUIT_EXPRESSION`` errors (an underflow reads as 0 or a
   subnormal, a valid angle);
 * strings in ``"`` or ``'`` with backslash escapes; an unclosed one is an error;
 * ``@name.kind`` is an annotation token, except right after a gate modifier (``ctrl``,
@@ -258,8 +258,8 @@ def tokenize(src: str, filename: str | None = None) -> list[Token]:
         The tokens in source order, ending in the ``eof`` token.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_SYNTAX`` for an unclosed block comment or string,
-            ``E_CIRCUIT_EXPRESSION`` for a malformed numeric literal; located at its start.
+        CircuitError: ``CIRCUIT_SYNTAX`` for an unclosed block comment or string,
+            ``CIRCUIT_EXPRESSION`` for a malformed numeric literal; located at its start.
     """
     out: list[Token] = []
     n = len(src)
@@ -364,7 +364,7 @@ def _read_number(src: str, pos: int, line: int, col: int, filename: str | None) 
         The ``number`` token, its ``value`` the literal as a double.
 
     Raises:
-        CircuitError: ``E_CIRCUIT_EXPRESSION`` for an invalid prefixed integer, an exponent
+        CircuitError: ``CIRCUIT_EXPRESSION`` for an invalid prefixed integer, an exponent
             with no digits, a misplaced ``_`` separator, or a decimal literal that
             overflows a double.
     """

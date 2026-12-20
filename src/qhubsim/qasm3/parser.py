@@ -807,10 +807,10 @@ class _Parser:
             t: The token to test.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_VERSION`` for OpenQASM 2's ``qreg``, ``creg`` and
-                ``opaque``; ``E_CIRCUIT_UNSUPPORTED`` for arrays, ``switch``, loops and
+            CircuitError: ``CIRCUIT_VERSION`` for OpenQASM 2's ``qreg``, ``creg`` and
+                ``opaque``; ``CIRCUIT_UNSUPPORTED`` for arrays, ``switch``, loops and
                 jumps, subroutines, timing and pulse constructs, classical declarations,
-                ``$`` physical qubits and ``#pragma``; ``E_CIRCUIT_SYNTAX`` for an ``@``
+                ``$`` physical qubits and ``#pragma``; ``CIRCUIT_SYNTAX`` for an ``@``
                 that follows no gate modifier.
         """
         w = t.text
@@ -850,7 +850,7 @@ class _Parser:
             what: The operation, for the message (``"the barrier statement"``).
 
         Raises:
-            CircuitError: ``E_CIRCUIT_DUPLICATE_QUBIT`` naming the first repeated qubit
+            CircuitError: ``CIRCUIT_DUPLICATE_QUBIT`` naming the first repeated qubit
                 and its two operand positions.
         """
         d = _first_duplicate(qubits)
@@ -934,9 +934,9 @@ class _Parser:
         """Parse the optional ``OPENQASM 3.x;`` line and the ``include`` lines after it.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_SYNTAX`` for a missing version number, file name or
-                ``;``; ``E_CIRCUIT_VERSION`` for a version other than 3;
-                ``E_CIRCUIT_UNSUPPORTED`` for an include other than ``stdgates.inc``.
+            CircuitError: ``CIRCUIT_SYNTAX`` for a missing version number, file name or
+                ``;``; ``CIRCUIT_VERSION`` for a version other than 3;
+                ``CIRCUIT_UNSUPPORTED`` for an include other than ``stdgates.inc``.
         """
         if self.peek().is_keyword("OPENQASM"):
             self.advance()
@@ -989,8 +989,8 @@ class _Parser:
             pending: The noise annotations written before the statement.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_NOISE`` for annotations on anything but a gate call
-                or a measure; ``E_CIRCUIT_SYNTAX`` (or the error of
+            CircuitError: ``CIRCUIT_NOISE`` for annotations on anything but a gate call
+                or a measure; ``CIRCUIT_SYNTAX`` (or the error of
                 ``reject_unsupported``) for a token that cannot start a statement; the
                 errors of the statement's own parser.
         """
@@ -1075,8 +1075,8 @@ class _Parser:
             The annotation, its ``loc`` that of the annotation token.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_UNSUPPORTED`` for an annotation other than
-                ``@noise.*``; ``E_CIRCUIT_NOISE`` for an unknown channel or a
+            CircuitError: ``CIRCUIT_UNSUPPORTED`` for an annotation other than
+                ``@noise.*``; ``CIRCUIT_NOISE`` for an unknown channel or a
                 ``@noise.kraus`` without operators.
         """
         at = self.advance()
@@ -1112,7 +1112,7 @@ class _Parser:
                 ``kraus`` ``"krauses"`` to the tuple of operator matrices.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_NOISE`` for an unknown or repeated argument, too many
+            CircuitError: ``CIRCUIT_NOISE`` for an unknown or repeated argument, too many
                 arguments, an operator list on another channel, or a scalar on
                 ``@noise.kraus``.
         """
@@ -1173,7 +1173,7 @@ class _Parser:
             channel: The channel as written (``"@noise.depolarizing"``), for the message.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_NOISE`` when ``name`` is already set.
+            CircuitError: ``CIRCUIT_NOISE`` when ``name`` is already set.
         """
         if name in args:
             self.fail("CIRCUIT_NOISE", where, f"argument '{name}' of {channel} is given twice")
@@ -1189,7 +1189,7 @@ class _Parser:
             The operators as complex128 arrays, in source order.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_NOISE`` for an entry that is not a ``[re, im]`` pair,
+            CircuitError: ``CIRCUIT_NOISE`` for an entry that is not a ``[re, im]`` pair,
                 a ragged or empty matrix, a flat one whose entry count is not a square, or
                 a list not closed by ``]``.
         """
@@ -1203,7 +1203,7 @@ class _Parser:
                 ``complex(re, im)``.
 
             Raises:
-                CircuitError: ``E_CIRCUIT_NOISE`` when the entry is not a pair.
+                CircuitError: ``CIRCUIT_NOISE`` when the entry is not a pair.
             """
             self.expect_punct("[")
             re_ = self.const()
@@ -1270,9 +1270,9 @@ class _Parser:
         The register takes the next ``n`` global indices of its kind.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_REGISTER_SIZE`` for a size that is not a positive
+            CircuitError: ``CIRCUIT_REGISTER_SIZE`` for a size that is not a positive
                 integer or that takes the register or the circuit past
-                ``MAX_REGISTER_TOTAL``; ``E_CIRCUIT_REDECLARED`` for a name already
+                ``MAX_REGISTER_TOTAL``; ``CIRCUIT_REDECLARED`` for a name already
                 declared.
         """
         kw = self.advance()
@@ -1318,9 +1318,9 @@ class _Parser:
         """Parse ``let name = reg[spec] ++ reg ...;``, an alias of the joined elements.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_REDECLARED`` for a name already used by a register,
-                an alias or a gate; ``E_CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown
-                register; ``E_CIRCUIT_SYNTAX`` for an alias that mixes qubits and bits.
+            CircuitError: ``CIRCUIT_REDECLARED`` for a name already used by a register,
+                an alias or a gate; ``CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown
+                register; ``CIRCUIT_SYNTAX`` for an alias that mixes qubits and bits.
         """
         self.advance()
         name_t = self.expect_ident("an alias name")
@@ -1359,7 +1359,7 @@ class _Parser:
                 gate body.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_SYNTAX`` when qubit operands follow ``gphase(γ)``.
+            CircuitError: ``CIRCUIT_SYNTAX`` when qubit operands follow ``gphase(γ)``.
         """
         self.advance()
         self.expect_punct("(")
@@ -1383,9 +1383,9 @@ class _Parser:
         built-in itself when the two are equal up to a global phase (``builtin_phase``).
 
         Raises:
-            CircuitError: ``E_CIRCUIT_REDECLARED`` for a built-in that may not be
+            CircuitError: ``CIRCUIT_REDECLARED`` for a built-in that may not be
                 redefined, a gate defined twice or a register's name;
-                ``E_CIRCUIT_GATE_DEFINITION`` for a repeated formal name, a missing ``{``
+                ``CIRCUIT_GATE_DEFINITION`` for a repeated formal name, a missing ``{``
                 or a body that is never closed.
         """
         self.advance()
@@ -1410,7 +1410,7 @@ class _Parser:
                 what: ``"parameter"`` or ``"qubit"``, for the message.
 
             Raises:
-                CircuitError: ``E_CIRCUIT_GATE_DEFINITION`` for a name already among the
+                CircuitError: ``CIRCUIT_GATE_DEFINITION`` for a name already among the
                     formal parameters or qubits.
             """
             if t.text in params or t.text in qubits:
@@ -1505,7 +1505,7 @@ class _Parser:
             out: The op list; None inside a gate body.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_DUPLICATE_QUBIT`` for a qubit listed twice.
+            CircuitError: ``CIRCUIT_DUPLICATE_QUBIT`` for a qubit listed twice.
         """
         at = self.advance()
         qubits = [] if self.peek().is_punct(";") else self.parse_qubit_list()
@@ -1525,7 +1525,7 @@ class _Parser:
             pending: The noise annotations on the statement.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_MEASURE`` for a measure without ``->``, and the
+            CircuitError: ``CIRCUIT_MEASURE`` for a measure without ``->``, and the
                 errors of ``emit_measure``.
         """
         at = self.advance()
@@ -1547,7 +1547,7 @@ class _Parser:
             pending: The noise annotations on the statement.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_SYNTAX`` when ``measure`` does not follow the ``=``,
+            CircuitError: ``CIRCUIT_SYNTAX`` when ``measure`` does not follow the ``=``,
                 and the errors of ``emit_measure``.
         """
         at = self.peek()
@@ -1578,8 +1578,8 @@ class _Parser:
             out: The op list.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` when the counts differ,
-                ``E_CIRCUIT_DUPLICATE_QUBIT`` for a repeated qubit, ``E_CIRCUIT_MEASURE``
+            CircuitError: ``CIRCUIT_ARITY`` when the counts differ,
+                ``CIRCUIT_DUPLICATE_QUBIT`` for a repeated qubit, ``CIRCUIT_MEASURE``
                 for a repeated classical bit, and the error of a channel that does not fit.
         """
         if len(qbits) != len(cbits):
@@ -1607,7 +1607,7 @@ class _Parser:
             out: The op list.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_DUPLICATE_QUBIT`` for a qubit listed twice.
+            CircuitError: ``CIRCUIT_DUPLICATE_QUBIT`` for a qubit listed twice.
         """
         at = self.advance()
         qbits = self.parse_qubit_list()
@@ -1661,9 +1661,9 @@ class _Parser:
             is bound to, alone.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown register or
-                formal qubit; ``E_CIRCUIT_SYNTAX`` for a register of the other kind;
-                ``E_CIRCUIT_GATE_DEFINITION`` for an indexed formal qubit.
+            CircuitError: ``CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown register or
+                formal qubit; ``CIRCUIT_SYNTAX`` for a register of the other kind;
+                ``CIRCUIT_GATE_DEFINITION`` for an indexed formal qubit.
         """
         if self.body:
             t = self.expect_ident("a formal qubit name")
@@ -1704,9 +1704,9 @@ class _Parser:
             The global indices selected, in order.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_INDEX_RANGE`` for an index or bound that is not an
+            CircuitError: ``CIRCUIT_INDEX_RANGE`` for an index or bound that is not an
                 integer or is out of range, a step of 0, or a range that selects nothing;
-                ``E_CIRCUIT_SYNTAX`` for a missing index.
+                ``CIRCUIT_SYNTAX`` for a missing index.
         """
         size = len(reg.indices)
         n = name_t.text
@@ -1721,8 +1721,8 @@ class _Parser:
                 ``(value, token)``: the integer and the token it starts at.
 
             Raises:
-                CircuitError: ``E_CIRCUIT_SYNTAX`` when no expression is there;
-                    ``E_CIRCUIT_INDEX_RANGE`` for a value that is not an integer or whose
+                CircuitError: ``CIRCUIT_SYNTAX`` when no expression is there;
+                    ``CIRCUIT_INDEX_RANGE`` for a value that is not an integer or whose
                     magnitude passes 1e15.
             """
             at = self.peek()
@@ -1749,7 +1749,7 @@ class _Parser:
                 ``reg.indices`` at ``v``.
 
             Raises:
-                CircuitError: ``E_CIRCUIT_INDEX_RANGE`` for an index outside the register.
+                CircuitError: ``CIRCUIT_INDEX_RANGE`` for an index outside the register.
             """
             i = size + v if v < 0 else v
             if not 0 <= i < size:
@@ -1805,7 +1805,7 @@ class _Parser:
             out: The op list the IfElse is appended to.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_UNSUPPORTED`` for an ``if`` nested deeper than
+            CircuitError: ``CIRCUIT_UNSUPPORTED`` for an ``if`` nested deeper than
                 ``qhubsim.ir.MAX_IF_NESTING``, and the errors of the conditions
                 and bodies.
         """
@@ -1851,7 +1851,7 @@ class _Parser:
             out: The op list the body's ops are appended to.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_SYNTAX`` for a block that is never closed.
+            CircuitError: ``CIRCUIT_SYNTAX`` for a block that is never closed.
         """
         if self.peek().is_punct("{"):
             open_t = self.advance()
@@ -1871,7 +1871,7 @@ class _Parser:
             out: The op list of the body.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_UNSUPPORTED`` for a register, gate or alias
+            CircuitError: ``CIRCUIT_UNSUPPORTED`` for a register, gate or alias
                 declaration inside the body.
         """
         pending = self.parse_annotations()
@@ -1892,9 +1892,9 @@ class _Parser:
             The condition.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_CONDITION`` for a missing or quantum register, ``!``
-                with a comparison, or a bit listed twice; ``E_CIRCUIT_UNKNOWN_IDENTIFIER``
-                for an unknown register; ``E_CIRCUIT_UNSUPPORTED`` for ``&&`` and ``||``.
+            CircuitError: ``CIRCUIT_CONDITION`` for a missing or quantum register, ``!``
+                with a comparison, or a bit listed twice; ``CIRCUIT_UNKNOWN_IDENTIFIER``
+                for an unknown register; ``CIRCUIT_UNSUPPORTED`` for ``&&`` and ``||``.
         """
         negate = self.match("!")
         if self.peek().kind != IDENT:
@@ -1943,7 +1943,7 @@ class _Parser:
             The value, a non-negative integer that fits ``nbits`` bits.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_CONDITION`` for a value that is negative, not an
+            CircuitError: ``CIRCUIT_CONDITION`` for a value that is negative, not an
                 integer, ``true``/``false``, or too wide for ``nbits`` bits.
         """
         t = self.peek()
@@ -1978,9 +1978,9 @@ class _Parser:
             The modifiers, outermost (leftmost) first; empty when there are none.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` for a control count that is not an integer of
-                at least 1; ``E_CIRCUIT_UNSUPPORTED`` for one above
-                ``MAX_MODIFIED_QUBITS``; ``E_CIRCUIT_SYNTAX`` for a missing ``@``.
+            CircuitError: ``CIRCUIT_ARITY`` for a control count that is not an integer of
+                at least 1; ``CIRCUIT_UNSUPPORTED`` for one above
+                ``MAX_MODIFIED_QUBITS``; ``CIRCUIT_SYNTAX`` for a missing ``@``.
         """
         mods: list[_Mod] = []
         while self.peek().kind == KEYWORD and self.peek().text in _MODIFIERS:
@@ -2026,9 +2026,9 @@ class _Parser:
             mods: The call's modifiers, from ``parse_modifier_chain``.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown gate;
-                ``E_CIRCUIT_UNSUPPORTED`` for a statement that starts with a register;
-                ``E_CIRCUIT_SYNTAX`` for a missing ``;``; ``E_CIRCUIT_ARITY`` for operands
+            CircuitError: ``CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown gate;
+                ``CIRCUIT_UNSUPPORTED`` for a statement that starts with a register;
+                ``CIRCUIT_SYNTAX`` for a missing ``;``; ``CIRCUIT_ARITY`` for operands
                 that do not fit the gate; a modifier's error that carries no location,
                 located at the gate name and naming the call as written.
         """
@@ -2148,7 +2148,7 @@ class _Parser:
                    text: str | None = None) -> np.ndarray:
         """The matrix of stdgate ``name``, as ``qhubsim.gates.gate_matrix`` builds it.
 
-        Its refusal (``E_CIRCUIT_EXPRESSION``: an entry that is not finite) is located at
+        Its refusal (``CIRCUIT_EXPRESSION``: an entry that is not finite) is located at
         ``at`` and, when the call was written otherwise (``text``: ``ctrl @ U`` became
         ``cu``), names the call as written.
 
@@ -2179,7 +2179,7 @@ class _Parser:
             nqubits: The number of qubits given.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` when either count is wrong.
+            CircuitError: ``CIRCUIT_ARITY`` when either count is wrong.
         """
         name = name_t.text
         lo, hi = param_range(name)
@@ -2201,7 +2201,7 @@ class _Parser:
             nqubits: The number of qubits given.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` when either count differs from the
+            CircuitError: ``CIRCUIT_ARITY`` when either count differs from the
                 definition's.
         """
         if nparams != len(g.params):
@@ -2253,7 +2253,7 @@ class _Parser:
             other custom gate, composed.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` for a wrong parameter count.
+            CircuitError: ``CIRCUIT_ARITY`` for a wrong parameter count.
         """
         if is_gphase:
             if len(params) != 1:
@@ -2289,8 +2289,8 @@ class _Parser:
             The modified gate.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_EXPRESSION`` for a scaled angle that is not finite;
-                ``E_CIRCUIT_UNSUPPORTED`` for a controlled gate wider than
+            CircuitError: ``CIRCUIT_EXPRESSION`` for a scaled angle that is not finite;
+                ``CIRCUIT_UNSUPPORTED`` for a controlled gate wider than
                 ``MAX_MODIFIED_QUBITS``; a refused matrix power, located at the
                 modifier.
         """
@@ -2339,7 +2339,7 @@ class _Parser:
                     ``v``.
 
                 Raises:
-                    CircuitError: ``E_CIRCUIT_EXPRESSION`` at the ``pow`` when ``v`` is an
+                    CircuitError: ``CIRCUIT_EXPRESSION`` at the ``pow`` when ``v`` is an
                         infinity or NaN.
                 """
                 if not math.isfinite(v):
@@ -2425,8 +2425,8 @@ class _Parser:
             out: The op list; None inside a gate body.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` for a wrong qubit count,
-                ``E_CIRCUIT_DUPLICATE_QUBIT`` for a repeated qubit, ``E_CIRCUIT_NOISE``
+            CircuitError: ``CIRCUIT_ARITY`` for a wrong qubit count,
+                ``CIRCUIT_DUPLICATE_QUBIT`` for a repeated qubit, ``CIRCUIT_NOISE``
                 for an annotation on a gate that acts on no qubit.
         """
         if len(qs) != spec.nq:
@@ -2464,7 +2464,7 @@ class _Parser:
             call_t: The call's token, where the error points.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` for a gate on more than
+            CircuitError: ``CIRCUIT_ARITY`` for a gate on more than
                 ``MAX_MODIFIED_QUBITS`` qubits.
         """
         if len(g.qubits) > MAX_MODIFIED_QUBITS:
@@ -2547,8 +2547,8 @@ class _Parser:
             the Gates built from it, and its rounded-factor count.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_ARITY`` for a gate wider than
-                ``MAX_MODIFIED_QUBITS``; ``E_CIRCUIT_GATE_DEFINITION`` for a gate that
+            CircuitError: ``CIRCUIT_ARITY`` for a gate wider than
+                ``MAX_MODIFIED_QUBITS``; ``CIRCUIT_GATE_DEFINITION`` for a gate that
                 calls itself, an expansion deeper than ``MAX_GATE_EXPANSION_DEPTH`` or
                 a composition past ``MAX_COMPOSITION_WORK``; the errors of the body.
         """
@@ -2588,7 +2588,7 @@ class _Parser:
             work: The complex multiply-adds of the step.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_GATE_DEFINITION`` at the call being composed when the
+            CircuitError: ``CIRCUIT_GATE_DEFINITION`` at the call being composed when the
                 budget passes ``MAX_COMPOSITION_WORK``.
         """
         self.work += max(work, MIN_COMPOSITION_CHARGE)
@@ -2619,7 +2619,7 @@ class _Parser:
             call_t: The call's token, where a recursion or depth error points.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_GATE_DEFINITION`` for a gate that calls itself or an
+            CircuitError: ``CIRCUIT_GATE_DEFINITION`` for a gate that calls itself or an
                 expansion deeper than ``MAX_GATE_EXPANSION_DEPTH``.
         """
         if g.name in self.expanding:
@@ -2646,8 +2646,8 @@ class _Parser:
         """One statement of a gate body: a gate call (modifiers allowed), gphase, barrier.
 
         Raises:
-            CircuitError: ``E_CIRCUIT_NOISE`` for an annotation in the body;
-                ``E_CIRCUIT_GATE_DEFINITION`` (or the error of ``reject_unsupported``)
+            CircuitError: ``CIRCUIT_NOISE`` for an annotation in the body;
+                ``CIRCUIT_GATE_DEFINITION`` (or the error of ``reject_unsupported``)
                 for any other statement.
         """
         t = self.peek()
