@@ -2,12 +2,12 @@
 
 ```{eval-rst}
 .. automodule:: qhubsim.api
-   :members: simulate
+   :exclude-members: read_source
 ```
 
 ```{eval-rst}
 .. automodule:: qhubsim.result
-   :members: Result
+   :exclude-members: counts_for_clbits
 ```
 
 ## Running a parsed circuit

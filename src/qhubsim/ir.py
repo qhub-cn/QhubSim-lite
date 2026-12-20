@@ -233,7 +233,7 @@ class IfElse:
 
 
 Op: TypeAlias = Gate | Measure | Reset | Barrier | IfElse
-"""Any operation: ``Gate``, ``Measure``, ``Reset``, ``Barrier`` or ``IfElse``."""
+"""Any operation, a ``Gate``, ``Measure``, ``Reset``, ``Barrier`` or ``IfElse``."""
 
 
 def else_chain(node: IfElse) -> list[IfElse]:
