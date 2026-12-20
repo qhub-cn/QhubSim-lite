@@ -1147,14 +1147,24 @@ def _kernel_cases() -> list[tuple[str, object]]:
 KERNEL_CASES = _kernel_cases()
 
 
+_SLACK_THREADS = 4
+
+
+def _few_threads(monkeypatch):
+    """Cut the passes of the test into at most ``_SLACK_THREADS`` pieces, whatever the
+    machine's CPU count: the allowance of ``_small_slack`` grows with the pieces."""
+    monkeypatch.setattr(_threads, "_count", min(_SLACK_THREADS, _threads.thread_count()))
+
+
 def _small_slack(backend, state_bytes):
     """The bytes a kernel may hold beside its state-sized arrays: a sixteenth of the state for
     small arrays and a fixed 256 KiB for NumPy's ufunc buffers. On NumPy a pass is cut into
     pieces for the thread pool, and every piece running at a time holds its own temporary and
     buffers: 256 KiB a piece, whatever the state's size. That is twice what a run usually
     shows (about 100 KiB), because how many pieces overlap, and so the peak, changes from run
-    to run: one run on NumPy 1.26 reached 232 KiB a piece. With the state of these tests the
-    whole slack stays below one state, so a state-sized temporary still fails."""
+    to run: one run on NumPy 1.26 reached 232 KiB a piece. The tests that use it run on at
+    most ``_SLACK_THREADS`` threads (``_few_threads``), so that with their state the whole
+    slack stays below one state on any machine and a state-sized temporary still fails."""
     slack = state_bytes // 16 + (256 << 10)
     if backend.name == "numpy":
         slack += (256 << 10) * _threads.piece_count(state_bytes // 16)
@@ -1169,6 +1179,7 @@ def test_kernels_hold_at_most_two_states(backend, monkeypatch, traced, name):
     (memtrack.peak_bytes: tracemalloc on NumPy, the pool's live blocks on CuPy) less the state
     is at most one state, and for the pass-wise kernels (PASS_WISE) at most PASS_SHARE of one,
     plus small arrays and NumPy's buffers (``_small_slack``)."""
+    _few_threads(monkeypatch)
     call = dict(KERNEL_CASES)[name]
     rng = np.random.default_rng(78)
     sb, _ = scrambled(backend, 14, "single", rng, rows=16, per_row=True)
@@ -1193,12 +1204,13 @@ def test_kernels_hold_at_most_two_states(backend, monkeypatch, traced, name):
 
 
 @pytest.mark.parametrize("name", [c[0] for c in KERNEL_CASES if not isinstance(c[1], tuple)])
-def test_kernels_hold_at_most_two_states_beside_a_spare(backend, traced, name):
+def test_kernels_hold_at_most_two_states_beside_a_spare(backend, monkeypatch, traced, name):
     """After a dense block NumPy keeps the array the block replaced as a spare, so the state
     and the spare are already LIVE_FACTOR state-sized arrays. A kernel that follows adds
     nothing state-sized to them: it uses the spare for its temporaries or gives it up before
     it allocates. On CuPy, which keeps no spare, the bound is that of
     test_kernels_hold_at_most_two_states."""
+    _few_threads(monkeypatch)
     call = dict(KERNEL_CASES)[name]
     rng = np.random.default_rng(79)
     sb, _ = scrambled(backend, 14, "single", rng, rows=16, per_row=True)
