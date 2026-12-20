@@ -10,5 +10,7 @@ an AI assistant can write a circuit, run it and read the counts without any glue
 
 Copy one of them to where your client reads its servers (`.mcp.json` in a project for Claude
 Code, `claude_desktop_config.json` for Claude Desktop, `.cursor/mcp.json` for Cursor).
+VS Code's `.vscode/mcp.json` takes the same entry under the key `servers` instead of
+`mcpServers`.
 [docs/mcp.md](../docs/mcp.md) has the details: the tools, what they return, and how to try
 the server by hand.

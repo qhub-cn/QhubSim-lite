@@ -25,14 +25,18 @@ Start the server with ``qhubsim-mcp`` or ``python -m qhubsim.mcp_server``.
 ``QhubSimError`` failures; error locations are included when available.
 ``capabilities`` returns a dictionary without a status field.
 
+Every tool is declared read-only, and ``simulate`` runs one circuit at a time: a
+second call waits for the first, so two runs never share the memory one was sized for.
+
 The tool functions can be called directly without the ``mcp`` package.
-``build_server`` imports it when needed. Install server support with
-``pip install "qhubsim-lite[mcp]"``; see ``docs/mcp.md`` for client setup.
+``build_server`` imports it (version 2 or later) when needed. Install server support
+with ``pip install "qhubsim-lite[mcp]"``; see ``docs/mcp.md`` for client setup.
 """
 
 from __future__ import annotations
 
-import importlib
+import inspect
+import threading
 from typing import Any
 
 from . import __version__
@@ -54,6 +58,7 @@ from .errors import CODES, FAMILY_EXIT, EngineError, QhubSimError
 from .gates import STDGATES, param_range
 from .noise import NOISE_KINDS
 from .qasm3 import parse
+from .qasm3.parser import MAX_REGISTER_TOTAL
 
 SOURCE_NAME = "<mcp>"
 """Source label used in errors from circuits submitted through MCP.
@@ -66,6 +71,9 @@ DEFAULT_MAX_OUTCOMES = 64
 
 Outcomes are ranked by descending count, then ascending bitstring.
 """
+
+_RUN_LOCK = threading.Lock()
+"""Held by ``simulate`` while it parses and runs, so calls run one at a time."""
 
 EXAMPLES: dict[str, str] = {
     "bell": """\
@@ -236,7 +244,8 @@ def simulate(qasm: str, shots: int = 1024, seed: int = 0, method: str = "auto",
 
     Source is always text; this tool does not read files. Call ``guide`` for syntax
     and ``capabilities`` for supported gates and noise channels. String execution
-    options ignore case and surrounding whitespace.
+    options ignore case and surrounding whitespace. Calls run one at a time; a call
+    made while another runs waits for it.
 
     Args:
         qasm: Circuit source. At least one measurement must write a classical bit.
@@ -279,11 +288,12 @@ def simulate(qasm: str, shots: int = 1024, seed: int = 0, method: str = "auto",
             bound. This argument is not checked with the execution options.
     """
     try:
-        circuit = parse(qasm, SOURCE_NAME)
-        options = RunOptions(shots=shots, seed=seed, precision=precision,
-                             trajectories=trajectories, sampling_mode=sampling_mode,
-                             method=method)
-        result = run(circuit, options, device)
+        with _RUN_LOCK:
+            circuit = parse(qasm, SOURCE_NAME)
+            options = RunOptions(shots=shots, seed=seed, precision=precision,
+                                 trajectories=trajectories, sampling_mode=sampling_mode,
+                                 method=method)
+            result = run(circuit, options, device)
     except QhubSimError as err:
         return _failure(err)
     ranked = sorted(result.counts.items(), key=lambda item: (-item[1], item[0]))
@@ -372,7 +382,8 @@ def capabilities() -> dict[str, Any]:
                   for name, (_, qubits) in STDGATES.items()},
         "modifiers": ["ctrl @", "negctrl @", "inv @", "pow(k) @"],
         "noise_channels": {name: list(args) for name, args in NOISE_KINDS.items()},
-        "limits": {"max_shots": MAX_SHOTS, "max_qubits": 4096, "max_clbits": 4096,
+        "limits": {"max_shots": MAX_SHOTS, "max_qubits": MAX_REGISTER_TOTAL,
+                   "max_clbits": MAX_REGISTER_TOTAL,
                    "auto_trajectories": AUTO_TRAJECTORIES},
         "not_supported": ["for/while loops", "def subroutines", "classical variables",
                           "timing (delay, duration, stretch, box)", "defcal",
@@ -419,34 +430,47 @@ def write_circuit_prompt(task: str) -> str:
             "Follow these rules:\n\n" + guide())
 
 
+def _tool_description(tool: Any) -> str:
+    """Return the part of a tool's docstring an assistant needs.
+
+    Args:
+        tool: A tool function.
+
+    Returns:
+        The docstring up to its ``Raises`` section, which describes direct Python
+            calls and not calls through the protocol.
+    """
+    return (inspect.getdoc(tool) or "").split("\nRaises:", 1)[0].rstrip()
+
+
 def build_server() -> Any:
     """Create the MCP server with its tools, guide resource and prompt.
 
+    Every tool is registered as read-only and closed-world: none changes anything
+    or reaches outside the process.
+
     Returns:
-        An ``MCPServer`` instance, or ``FastMCP`` if only that class is available.
-            Call ``run()`` to start serving requests.
+        An ``MCPServer`` instance. Call ``run()`` to start serving requests.
 
     Raises:
-        EngineError: ``ENGINE_NOT_BUILT`` if neither supported server class can be
-            imported from the ``mcp`` package.
+        EngineError: ``ENGINE_NOT_BUILT`` if version 2 or later of the ``mcp``
+            package cannot be imported.
     """
-    server_class: Any = None
-    for module, name in (("mcp.server", "MCPServer"), ("mcp.server.fastmcp", "FastMCP")):
-        try:
-            server_class = getattr(importlib.import_module(module), name)
-            break
-        except (ImportError, AttributeError):
-            continue
-    if server_class is None:
-        raise EngineError("ENGINE_NOT_BUILT", "the mcp package is not installed",
-                          'pip install "qhubsim-lite[mcp]"')
-    server: Any = server_class(
+    try:
+        from mcp.server import MCPServer
+        from mcp.types import ToolAnnotations
+    except ImportError as exc:
+        raise EngineError("ENGINE_NOT_BUILT",
+                          f"version 2 or later of the mcp package is not installed ({exc})",
+                          'pip install "qhubsim-lite[mcp]"') from exc
+    server = MCPServer(
         "qhubsim",
         instructions=("Quantum circuit simulator for OpenQASM 3. Call the guide tool "
                       "once, then call simulate with the circuit text. "
                       "Counts keys put classical bit 0 rightmost."))
+    read_only = ToolAnnotations(read_only_hint=True, open_world_hint=False)
     for tool in (guide, simulate, check_circuit, capabilities, explain_error):
-        server.tool()(tool)
+        server.tool(description=_tool_description(tool), annotations=read_only)(tool)
     server.resource("qhubsim://guide", name="guide", mime_type="text/markdown",
                     description="How to write circuits for QhubSim-lite and read "
                                 "its answers.")(guide)
@@ -460,8 +484,8 @@ def main() -> None:
     """Start the MCP server over stdio.
 
     Raises:
-        EngineError: ``ENGINE_NOT_BUILT`` if ``build_server`` cannot import a
-            supported MCP server class.
+        EngineError: ``ENGINE_NOT_BUILT`` if ``build_server`` cannot import version 2
+            or later of the ``mcp`` package.
     """
     build_server().run()
 

@@ -12,7 +12,8 @@ Install the package with the `mcp` extra:
 pip install "qhubsim-lite[mcp] @ git+https://github.com/qhub-cn/QhubSim-lite.git"
 ```
 
-This adds the command `qhubsim-mcp`, which serves over stdio. Register it with your client:
+This adds the command `qhubsim-mcp`, which serves over stdio, and version 2 or later of
+the `mcp` package. Register it with your client:
 
 ::::{tab-set}
 
@@ -79,7 +80,9 @@ Two choices keep an assistant on track:
 - **Answers stay small.** `simulate` returns the 64 most frequent outcomes by default and
   says how many there were (`distinct_outcomes`, `truncated`); `max_outcomes=0` returns all.
 
-`simulate` takes circuit text only and never opens a file.
+`simulate` takes circuit text only and never opens a file. Every tool is declared
+read-only, so a client can let the assistant call them without asking each time, and
+runs go one at a time: a second `simulate` waits for the first.
 
 ## Try it by hand
 

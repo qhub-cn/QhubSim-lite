@@ -27,6 +27,11 @@ Errors:
 - `gate_matrix` reports a parameter that is not a number as `E_CIRCUIT_EXPRESSION`, and
   `fuse` refuses a boolean width, where a bare `TypeError` or a silent 0 or 1 came before.
 
+MCP server:
+
+- The `mcp` extra now needs version 2 or later of the `mcp` package.
+- Every tool is declared read-only, and `simulate` runs one circuit at a time.
+
 ## 0.0.1
 
 The first release of QhubSim-lite, a quantum circuit simulator in pure Python.

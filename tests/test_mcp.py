@@ -8,10 +8,15 @@ for a circuit that is wrong. Every example circuit the guide shows must run.
 from __future__ import annotations
 
 import asyncio
+import json
+import re
+import threading
+from pathlib import Path
 
 import pytest
 
 import qhubsim
+import qhubsim.mcp_server as mcp_server
 from qhubsim.mcp_server import (
     EXAMPLES,
     build_server,
@@ -24,6 +29,7 @@ from qhubsim.mcp_server import (
 )
 
 SHOTS = 500
+LITE = Path(__file__).resolve().parents[1]
 
 
 def test_simulate_returns_counts_most_frequent_first() -> None:
@@ -104,6 +110,10 @@ def test_capabilities_lists_what_the_package_has() -> None:
     assert len(caps["noise_channels"]) == 9
     assert {"statevector", "density_matrix", "stabilizer", "auto"} == set(caps["methods"])
     assert caps["examples"] == EXAMPLES
+    most = caps["limits"]["max_qubits"]
+    tail = "bit c;\nc = measure q[0];\n"
+    assert check_circuit(f"qubit[{most}] q;\n{tail}")["status"] == "ok"
+    assert check_circuit(f"qubit[{most + 1}] q;\n{tail}")["status"] == "error"
 
 
 def test_explain_error_knows_every_code_form() -> None:
@@ -132,3 +142,60 @@ def test_server_registers_the_tools_resource_and_prompt() -> None:
     assert "OpenQASM 3" in tools["simulate"].description
     assert [str(r.uri) for r in asyncio.run(server.list_resources())] == ["qhubsim://guide"]
     assert [p.name for p in asyncio.run(server.list_prompts())] == ["write_circuit"]
+
+
+def test_every_tool_is_declared_read_only_and_described_without_raises() -> None:
+    tools = asyncio.run(build_server().list_tools())
+    assert len(tools) == 5
+    for tool in tools:
+        assert tool.annotations is not None, tool.name
+        assert tool.annotations.read_only_hint is True, tool.name
+        assert tool.annotations.open_world_hint is False, tool.name
+        assert tool.description and "Raises:" not in tool.description, tool.name
+
+
+def test_a_call_through_the_server_returns_the_same_answer() -> None:
+    server = build_server()
+    arguments = {"qasm": EXAMPLES["rotations"], "shots": SHOTS, "seed": 3, "device": "cpu"}
+    result = asyncio.run(server.call_tool("simulate", arguments))
+    assert not result.is_error
+    direct = simulate(**arguments)
+    assert result.structured_content == json.loads(json.dumps(direct)) | {
+        "metadata": result.structured_content["metadata"]}
+    assert result.structured_content["metadata"]["dispatch_path"] == "state_vector"
+    assert json.loads(result.content[0].text)["counts"] == direct["counts"]
+    wrong = asyncio.run(server.call_tool("simulate", {"qasm": "qubit q;\nfoo q;\n"}))
+    assert not wrong.is_error and wrong.structured_content["status"] == "error"
+    assert wrong.structured_content["error"]["location"]["line"] == 2
+    plan = asyncio.run(server.call_tool("check_circuit", {"qasm": EXAMPLES["teleport"]}))
+    assert plan.structured_content == check_circuit(EXAMPLES["teleport"])
+    caps = asyncio.run(server.call_tool("capabilities", {}))
+    assert caps.structured_content == json.loads(json.dumps(capabilities()))
+    with pytest.raises(Exception, match="shots"):
+        asyncio.run(server.call_tool("simulate", {"qasm": EXAMPLES["bell"], "shots": "many"}))
+
+
+def test_simulate_waits_for_a_run_in_progress() -> None:
+    answers: list[dict[str, object]] = []
+    worker = threading.Thread(
+        target=lambda: answers.append(simulate(EXAMPLES["bell"], shots=SHOTS, device="cpu")))
+    with mcp_server._RUN_LOCK:
+        worker.start()
+        worker.join(0.5)
+        assert worker.is_alive() and not answers
+    worker.join(60)
+    assert not worker.is_alive() and answers[0]["status"] == "ok"
+
+
+def test_the_client_configurations_start_the_installed_command() -> None:
+    plain = json.loads((LITE / "mcp" / "mcp.json").read_text(encoding="utf-8"))
+    uvx = json.loads((LITE / "mcp" / "mcp.uvx.json").read_text(encoding="utf-8"))
+    scripts = (LITE / "pyproject.toml").read_text(encoding="utf-8")
+    command = plain["mcpServers"]["qhubsim"]["command"]
+    assert f'{command} = "qhubsim.mcp_server:main"' in scripts
+    assert uvx["mcpServers"]["qhubsim"]["command"] == "uvx"
+    assert uvx["mcpServers"]["qhubsim"]["args"][-1] == command
+    assert "qhubsim-lite[mcp]" in uvx["mcpServers"]["qhubsim"]["args"][1]
+    page = (LITE / "docs" / "mcp.md").read_text(encoding="utf-8")
+    shown = [json.loads(block) for block in re.findall(r"```jsonc\n(.*?)```", page, re.S)]
+    assert shown == [plain, uvx]
