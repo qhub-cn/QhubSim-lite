@@ -27,7 +27,7 @@ QhubSim-lite 是 QhubSim 的开源轻量版，在单机单卡上表现最好：G
 pip install git+https://github.com/qhub-cn/QhubSim-lite.git
 ```
 
-要用 GPU，再装一个和本机环境匹配的 CuPy，例如 CUDA 13 对应 `pip install cupy-cuda13x`。CUDA 12、AMD GPU 的装法，以及怎样确认 GPU 已被识别，见[安装文档](docs/install.md)。
+要用 GPU，再装一个和本机环境匹配的 CuPy，例如 CUDA 13 对应 `pip install cupy-cuda13x`。CUDA 12、AMD GPU 的安装与 GPU 检查见[安装文档](docs/install.md)。
 
 ## 快速上手
 
@@ -96,18 +96,18 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 
 ## 文档
 
-每页讲一件事，都从这里进入；目前只有英文：
+目前只有英文：
 
 | 页面 | 内容 |
 |---|---|
-| [Install](docs/install.md) | CPU、NVIDIA GPU、AMD GPU 的安装与检查 |
-| [OpenQASM 3](docs/qasm3.md) | 线路怎么写：门、修饰符、噪声、动态线路及不支持的语法 |
-| [Options, results and errors](docs/reference.md) | 运行时传什么、得到什么：全部选项、结果格式、可复现性、错误码 |
-| [Simulation methods](docs/methods.md) | 线路怎么算：三种方法的选择、限制、精度与内存 |
-| [Use from an AI assistant](docs/mcp.md) | 通过 MCP 让 AI 助手编写和运行线路、读取结果 |
-| [Performance](docs/performance.md) | 与 Qiskit Aer 的速度对比 |
-| [Design](docs/design.md) | 内部实现与取舍，改引擎前读 |
-| [Contributing](docs/contributing.md) | 开发环境、提交前的检查、测试、文档字符串规范 |
+| [Install](docs/install.md) | 安装与检查 |
+| [OpenQASM 3](docs/qasm3.md) | 线路构成 |
+| [Options, results and errors](docs/reference.md) | 运行参变量 |
+| [Simulation methods](docs/methods.md) | 线路计算 |
+| [Use from an AI assistant](docs/mcp.md) | MCP 服务 |
+| [Performance](docs/performance.md) | 速度对比 |
+| [Design](docs/design.md) | 内部实现 |
+| [Contributing](docs/contributing.md) | 开发与测试 |
 
 ## 平台与全量版
 

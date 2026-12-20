@@ -115,18 +115,16 @@ compute time on a logarithmic scale; lower is faster.
 
 ## Documentation
 
-Each page covers one subject and is reached from here:
-
 | Page | Contents |
 |---|---|
-| [Install](docs/install.md) | installing on a CPU, an NVIDIA GPU or an AMD GPU, and checking it |
-| [OpenQASM 3](docs/qasm3.md) | how to write a circuit: gates, modifiers, noise, dynamic circuits, what is refused |
-| [Options, results and errors](docs/reference.md) | what a run takes and returns: every option, the result, reproducibility, error codes |
-| [Simulation methods](docs/methods.md) | how a circuit is computed: the three methods, their limits, precision and memory |
-| [Use from an AI assistant](docs/mcp.md) | the MCP server: an assistant writes and runs circuits and reads the results |
-| [Performance](docs/performance.md) | speed beside Qiskit Aer |
-| [Design](docs/design.md) | how it works inside and why; read before changing the engine |
-| [Contributing](docs/contributing.md) | set-up, the checks before a commit, tests, docstring style |
+| [Install](docs/install.md) | installation and checks |
+| [OpenQASM 3](docs/qasm3.md) | circuit syntax |
+| [Options, results and errors](docs/reference.md) | run options and results |
+| [Simulation methods](docs/methods.md) | circuit computation |
+| [Use from an AI assistant](docs/mcp.md) | the MCP server |
+| [Performance](docs/performance.md) | speed comparison |
+| [Design](docs/design.md) | internals |
+| [Contributing](docs/contributing.md) | development and tests |
 
 ## Platforms and the full edition
 
