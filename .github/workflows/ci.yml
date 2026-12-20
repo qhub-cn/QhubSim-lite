@@ -100,10 +100,12 @@ jobs:
             label: "newest NumPy, without the slow tests"
             pytest-args: "-m 'not slow'"
             check-args: "--min-gpu-skips 729"
+          # This job also measures the coverage, lines and branches, of the NumPy run.
           - python: "3.12"
             numpy: "numpy"
             label: "newest NumPy, without the slow tests"
-            pytest-args: "-m 'not slow'"
+            pytest-args: "-m 'not slow' --cov --cov-report=term --cov-report=xml --cov-report=html"
+            coverage: true
             check-args: "--min-gpu-skips 729"
           # The newest Python and NumPy: the whole suite, the slow tests included, at least
           # the test count of tests/test-floor.
@@ -138,6 +140,23 @@ jobs:
         env:
           CHECK_ARGS: ${{ matrix.check-args }}
         run: eval "python .github/scripts/check_junit.py junit.xml $CHECK_ARGS"
+      - name: Coverage
+        if: ${{ matrix.coverage && !cancelled() }}
+        run: |
+          {
+              echo '### Coverage (NumPy; the CuPy-only code runs on GPU machines)'
+              echo
+              python -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report | tail -n 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.coverage && !cancelled() }}
+        with:
+          name: coverage
+          path: |
+            coverage.xml
+            htmlcov/
+          retention-days: 14
 
   package:
     needs: [test, docs]

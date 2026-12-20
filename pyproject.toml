@@ -42,7 +42,7 @@ dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]                 # the MCP server, `qhubsim-mcp`
-test = ["pytest>=7.4", "mcp>=1.2"]
+test = ["pytest>=7.4", "pytest-cov>=5", "mcp>=1.2"]
 lint = ["ruff==0.15.15", "mypy>=1.13", "interrogate>=1.7", "mcp>=1.2"]
 docs = [
     "sphinx>=8.1", "furo>=2024.8", "myst-parser>=4.0", "sphinx-design>=0.6",
@@ -75,6 +75,13 @@ addopts = "-p pytester"   # tests/test_backend.py checks the conftest's GPU cont
 markers = [
     "slow: the fp32 sampler tail case (about 1 GiB and several seconds), the high-statistics bias detectors of tests/test_bias.py (10^6 to 10^7 samples each) and the wall-clock bounds of the tableau routes; run by default, -m 'not slow' leaves them out",
 ]
+
+[tool.coverage.run]
+source_pkgs = ["qhubsim"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:"]
 
 [tool.ruff]
 line-length = 100
