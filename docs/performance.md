@@ -18,7 +18,8 @@ double precision.
 | one GCD of an AMD MI250X, 64 GiB | amd-cupy 13.5.1, ROCm 7.0.2 | built for ROCm 7.2.3 |
 
 Python 3.11 throughout. On each device the simulators ran one after the other in one job on
-one node.
+one node. The GH200 ran QhubSim-lite 0.0.1, the MI250X the code with the fusion planner that
+followed it.
 
 ## Circuits
 
@@ -56,10 +57,10 @@ cuStateVec needs half the time.
 on, and Aer up to 1.8 times as fast from 15 to 20. In double precision Aer leads from 15 to
 26 qubits, by up to 2 times at 17, and the two are within 6 % from 27 qubits on.
 
-**MI250X.** From 22 qubits on QhubSim-lite is 2.2 to 3 times as fast in single precision and
-1.3 to 1.5 times in double. Aer takes the same time in both precisions on this device
-(19 s and 20 s at 30 qubits), QhubSim-lite twice as long in double (6.5 s and 13.8 s). Below
-15 qubits Aer is faster in most cases.
+**MI250X.** From 22 qubits on QhubSim-lite is 2.7 to 3.8 times as fast in single precision and
+1.7 to 2 times in double. Aer takes the same time in both precisions on this device
+(19 s and 20 s at 30 qubits), QhubSim-lite twice as long in double (5.0 s and 10.0 s). Up to
+14 qubits the two are level in single precision.
 
 **Largest circuit.** QhubSim-lite keeps the state and one temporary of the same size, so it
 stops one qubit before Aer on the GH200: at 32 qubits in single and 31 in double precision.
