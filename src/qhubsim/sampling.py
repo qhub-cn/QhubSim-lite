@@ -23,6 +23,9 @@ per sample at once (the uniforms, the block ids, their sort order and the result
 bytes per sample), so its memory grows with ``n``; level 2's per-sample temporaries are
 bounded (2^21 samples at a time). An array of up to 2^16 entries is one block.
 
+``sample_rows`` samples many such arrays, the rows of a matrix, in one pass: each row is a
+block whose sample count is given, so only level 2 runs.
+
 Integer weights
 ---------------
 Both levels cumulate int64 weights. A block's weight is its share of the total scaled to
@@ -39,8 +42,10 @@ Both are finer than the 2^-24 relative precision of a float32 probability.
 
 Randomness
 ----------
-The uniforms come from ``xp.random.default_rng(seed).random``: the same seed on the same
-backend gives the same indices. NumPy and CuPy streams differ.
+``sample_indices`` takes its uniforms from ``xp.random.default_rng(seed).random``: the same
+seed on the same backend gives the same indices. NumPy and CuPy streams differ.
+``sample_rows`` takes them from its caller, in row order, so the indices do not depend on how
+the rows are grouped into calls.
 """
 
 from __future__ import annotations
@@ -213,6 +218,40 @@ def _sample_with(backend: Backend, probs: Any, n: int, draw: Callable[[int], Any
     return out
 
 
+def sample_rows(backend: Backend, probs: Any, n: int, draw: Callable[[int], Any]) -> Any:
+    """Draw ``n`` basis-state indices from each row of ``probs``, all rows in one pass.
+
+    A row's indices depend on its own weights and uniforms only, not on the other rows.
+
+    Args:
+        backend: The array backend; ``probs`` and the result live on its device.
+        probs: A real ``xp`` array of non-negative weights, one distribution per row: at most
+            ``_MAX_CHUNK_BLOCKS`` rows of at most ``BLOCK`` entries. A row need not sum to 1.
+        n: The number of samples per row, ≥ 1.
+        draw: The uniform source, ``draw(m)`` → ``m`` float64 uniforms in [0, 1) on the
+            device. It is asked for ``n`` per row, in row order, in pieces.
+
+    Returns:
+        An ``xp`` int64 array of shape ``(rows * n,)``: the first row's indices, then the
+        second's, and so on. An entry of probability 0 never appears.
+
+    Raises:
+        InternalError: A row has a total that is zero, negative or not finite
+            (``INTERNAL_INVARIANT``).
+    """
+    xp = backend.xp
+    rows, width = probs.shape
+    totals = probs.sum(axis=1, dtype=xp.float64)
+    for total in backend.to_host(totals).tolist():
+        if not 0.0 < total < math.inf:
+            raise invariant(f"a row of probs sums to {total}; it needs a finite, positive total")
+    sel = xp.arange(rows, dtype=xp.int64)
+    out = xp.repeat(sel, n)
+    _pick_in_blocks(xp, probs, totals, sel, out, 0, rows * n, draw)
+    out %= width                         # row * width + position -> position
+    return out
+
+
 def _pick_in_blocks(xp: Any, rows: Any, bsum: Any, sel: Any, blk: Any, a: int, b: int,
                     draw: Callable[[int], Any]) -> None:
     """Level 2 of the sampler for one chunk of selected blocks, in place on ``blk``.
@@ -347,4 +386,4 @@ def counts_from_indices(backend: Backend, indices: Any,
     return out
 
 
-__all__ = ["BLOCK", "BLOCK_BITS", "counts_from_indices", "sample_indices"]
+__all__ = ["BLOCK", "BLOCK_BITS", "counts_from_indices", "sample_indices", "sample_rows"]

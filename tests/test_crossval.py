@@ -265,8 +265,7 @@ NOISY_ROUTES = {
 circuits being Clifford with Pauli noise, the static tableau. Average mode below."""
 AVERAGE_TRAJ = 10_000
 """Average mode's trajectories for the noisy goldens (single precision): 1024 draws each, so
-a key's spread is that of 10 000 trajectories (TVD about 0.01); its per-row loop is the
-costly part on a GPU, so not 40 000 and not twice."""
+a key's spread is that of 10 000 trajectories (TVD about 0.01)."""
 
 
 @pytest.mark.parametrize("route", list(NOISY_ROUTES))

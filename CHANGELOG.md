@@ -4,6 +4,8 @@
 
 - `average` sampling: rare outcomes now appear at their exact expected rate over seeds. The
   seeded counts of noisy static state-vector runs change.
+- `average` sampling of circuits of up to 16 qubits takes a few passes instead of one per
+  trajectory: a noisy 5-qubit run on a GPU takes 0.03 s instead of 1.5 s.
 - A `reset` of a qubit nothing later uses no longer creates branches or a full pass per shot.
   The seeded counts of such circuits change.
 - `--output /dev/stdout`, `/dev/stderr`, `/dev/fd/N` and `/proc/self/fd/N` write to the open

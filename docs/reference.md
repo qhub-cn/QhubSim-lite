@@ -176,7 +176,7 @@ A noisy or dynamic circuit has no single final state, so the request raises
 ## Reproducibility
 
 - The same circuit, options and seed on the same backend give the same counts.
-- NumPy and CuPy draw different random numbers, so one seed gives different, equally valid
+- NumPy and CuPy draw different random numbers, so one seed can give different, equally valid
   counts on the CPU and on a GPU. The stabilizer routes run on the CPU either way.
 - The counts do not depend on how many rows fit in memory at once.
 - Bit-identical counts also need the same kind of machine, the same library versions and, on

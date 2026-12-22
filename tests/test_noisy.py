@@ -208,11 +208,28 @@ def test_averaged_samples_per_trajectory_rule() -> None:
     assert rule(64_000, 1000) == 1024 and rule(64_001, 1000) == 1025
 
 
-@pytest.mark.parametrize("shots, trajectories, per_row", [
-    (20_000, 1060, 1024), (200_000, 1060, 3019), (300, 1, 300), (500, 4, 500)])
+@pytest.mark.parametrize("shots, trajectories, per_row, groups", [
+    (20_000, 1060, 1024, [530, 530]), (200_000, 1060, 3019, [530, 530]),
+    (1_100_000, 4, 1_100_000, [1] * 4), (300, 1, 300, [1]), (500, 5, 500, [2, 2, 1])])
 def test_average_mode_draws_that_many_samples_per_trajectory(
         backend: Backend, monkeypatch: pytest.MonkeyPatch, shots: int, trajectories: int,
-        per_row: int) -> None:
+        per_row: int, groups: list[int]) -> None:
+    """One ``sample_rows`` call per group: half the rows, or as many as draw 2^21 samples."""
+    drawn: list[tuple[int, int]] = []
+    real = engine_mod.sample_rows
+
+    def spy(backend, probs, n, draw):
+        drawn.append((len(probs), n))
+        return real(backend, probs, n, draw)
+
+    monkeypatch.setattr(engine_mod, "sample_rows", spy)
+    res = run_noisy(BIT_FLIP["gate"], backend, seed=2, shots=shots, trajectories=trajectories)
+    assert drawn == [(rows, per_row) for rows in groups]
+    assert res.metadata["trajectories"] == trajectories and sum(res.counts.values()) == shots
+
+
+def test_average_mode_samples_a_state_wider_than_a_block_row_by_row(
+        backend: Backend, monkeypatch: pytest.MonkeyPatch) -> None:
     drawn: list[int] = []
     real = engine_mod.sample_indices
 
@@ -221,9 +238,9 @@ def test_average_mode_draws_that_many_samples_per_trajectory(
         return real(backend, probs, n, seed)
 
     monkeypatch.setattr(engine_mod, "sample_indices", spy)
-    res = run_noisy(BIT_FLIP["gate"], backend, seed=2, shots=shots, trajectories=trajectories)
-    assert drawn == [per_row] * trajectories
-    assert res.metadata["trajectories"] == trajectories and sum(res.counts.values()) == shots
+    text = qasm(17, "@noise.bit_flip(1.0) id q[16];\nc = measure q;\n")
+    res = run_noisy(text, backend, seed=2, shots=10, trajectories=3)
+    assert drawn == [10] * 3 and res.counts == {"1" + "0" * 16: 10}
 
 
 def test_noiseless_stretches_are_fused(backend: Backend) -> None:
@@ -786,9 +803,9 @@ FILL_STATE = (1 << 16) * 8
 FILL_FREE = int(FILL_ROWS * FILL_STATE
                 * engine_mod.MEMORY_FACTOR["batched_trajectory"].factor) + 4096
 """Free memory for chunks of FILL_ROWS rows at the trajectory routes' factor; the 4096 bytes
-keep the sizing's integer division off a boundary. Sampling's random-number state (CuPy's
-generator: 48 bytes for each of 2048 threads per multiprocessor, about 13 MB) is allocated
-when only the chunk's state is live, within the share the factor leaves beside it."""
+keep the sizing's integer division off a boundary. Sampling holds at most 5/4 of the chunk's
+state (20 bytes per entry for half the rows) when only that state is live, within the share the
+factor leaves beside it."""
 
 
 def test_a_chunk_that_fills_the_free_memory_runs_in_it(backend: Backend, traced: None,

@@ -18,8 +18,7 @@ The other statistical tests see biases of about 5 to 10 % relative. Here:
   (``p_t``: the qubit's probability of 1 in one trajectory).
   (a) The draws and the rescale: every trajectory the same (a deterministic channel),
   ``Var(p_t) = 0``, 2·10^6 shots and ``m = max(1024, ceil(16 shots / T))``: 20 000
-  trajectories of 1600 draws (5000 of 6400 on CuPy), 3.2·10^7 draws on both: 5σ is 0.14 %
-  relative at p = 0.3.
+  trajectories of 1600 draws, 3.2·10^7 draws: 5σ is 0.14 % relative at p = 0.3.
   (b) The channel weights, on NumPy: one 8-qubit product circuit, a channel per qubit,
   50 000 trajectories; ``Var(p_t)`` from the channels' branches written out by hand (the
   documented unravelings: a mixed-unitary channel draws its unitaries with their fixed
@@ -230,14 +229,13 @@ ANGLES = [0.35, 0.8, 1.15, 1.5, 1.9, 2.3, 2.7, 3.0]
 @pytest.mark.slow
 def test_average_mode_draws_and_rescale_have_no_bias(backend: Backend) -> None:
     """Every trajectory the same state (bit_flip(1.0) is a deterministic X): the marginal
-    of qubit j is sin²(θ_j / 2) up to the draws alone, 20 000 x 1600 of them on NumPy and
-    5000 x 6400 on CuPy (its per-row loop costs more there), 3.2e7 on both: 5σ is 0.14 %
-    relative at p = 0.3."""
+    of qubit j is sin²(θ_j / 2) up to the draws alone, 20 000 x 1600 = 3.2e7 of them: 5σ is
+    0.14 % relative at p = 0.3."""
     n = len(ANGLES)
     lines = [HEAD + f"qubit[{n}] q;\nbit[{n}] c;"]
     lines += [f"ry({t}) q[{q}];" for q, t in enumerate(ANGLES)]
     lines += ["@noise.bit_flip(1.0) id q[0];", "c = measure q;"]
-    traj, shots = (20_000 if backend.name == "numpy" else 5_000), 2_000_000
+    traj, shots = 20_000, 2_000_000
     res = simulate("\n".join(lines) + "\n", shots=shots, seed=34, device=device_of(backend),
                    method="statevector", sampling_mode="average", trajectories=traj)
     md = res.metadata
@@ -257,8 +255,7 @@ def test_average_mode_draws_and_rescale_have_no_bias(backend: Backend) -> None:
 @pytest.mark.slow
 def test_every_channel_in_average_mode() -> None:
     """On NumPy: the draws themselves are checked on both backends above and in the
-    sampler test; this part checks the channel weights through average mode, whose
-    50 000-trajectory loop costs a minute on a GPU."""
+    sampler test; this part checks the channel weights through average mode."""
     backend = get_backend("cpu")
     n = len(_AVERAGE)
     lines = [HEAD + f"qubit[{n}] q;\nbit[{n}] c;"]

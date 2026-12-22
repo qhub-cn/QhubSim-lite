@@ -80,7 +80,13 @@ from .fusion import MAX_FUSION_WIDTH, Block, classify, fuse
 from .ir import Barrier, Circuit, Gate, Measure, Op
 from .noise import Channel
 from .result import Result, counts_for_clbits
-from .sampling import sample_indices
+from .sampling import (
+    _MAX_CHUNK_BLOCKS,
+    _SAMPLES_PER_PASS,
+    BLOCK_BITS,
+    sample_indices,
+    sample_rows,
+)
 from .state import PRECISIONS, StateBatch
 from .validate import validate
 
@@ -974,16 +980,18 @@ def _run_batched_trajectory(circuit: Circuit, opts: RunOptions, backend: Backend
 
     Every chunk starts from ``|0…0⟩`` and walks ``_noisy_program`` in lockstep. ``average``
     (``--sampling-mode average``): T = ``trajectories`` (0 = 1060) rows, each sampled m times
-    from its ``|ψ|²`` (``qhubsim.sampling.sample_indices``, one call per row; m =
-    ``_averaged_samples_per_trajectory``), and the T x m counts rescaled to exactly ``shots``
-    (``_rescale_counts``, its first carry drawn from the seed). ``per_trajectory``: T =
+    from its ``|ψ|²`` (m = ``_averaged_samples_per_trajectory``), and the T x m counts
+    rescaled to exactly ``shots`` (``_rescale_counts``, its first carry drawn from the seed).
+    Up to ``BLOCK_BITS`` qubits a group of rows is sampled at once
+    (``qhubsim.sampling.sample_rows``), above it one row at a time
+    (``qhubsim.sampling.sample_indices``). ``per_trajectory``: T =
     ``shots`` rows, one shot each (``StateBatch.measure`` on the measured qubits, the whole
     chunk at once), no rescale.
 
     Randomness does not depend on the chunking: channel occurrence c draws row t's branch
     from position t of its own host stream (``apply_channel`` takes one uniform per
-    row), and the final sampling stream gives row t, in row order, its sampler seed
-    (``average``) or its uniforms (``per_trajectory``). The chunks walk the rows in order,
+    row), and the final sampling stream gives row t, in row order, its uniforms, or its
+    sampler seed when rows are sampled one at a time. The chunks walk the rows in order,
     so a run in chunks of 7 rows draws what a run in one chunk does.
 
     Args:
@@ -1036,6 +1044,16 @@ def _run_batched_trajectory(circuit: Circuit, opts: RunOptions, backend: Backend
         if per_trajectory:
             outcomes = state.measure(measured, sampler.random((r, len(measured))))
             tally.add(backend.xp.asarray((outcomes.astype(np.int64) << shift).sum(axis=1)))
+        elif n <= BLOCK_BITS:
+            # Sampling holds 20 bytes per entry in single precision and 24 in double: for half
+            # the rows, at most 5/4 of the state, within the two states the estimate leaves.
+            group = max(1, min(r // 2, _MAX_CHUNK_BLOCKS, _SAMPLES_PER_PASS // per_row))
+            for i in range(0, r, group):
+                probs = backend.xp.stack([state.probabilities(j)
+                                          for j in range(i, min(i + group, r))])
+                tally.add(sample_rows(backend, probs, per_row,
+                                      lambda m: backend.xp.asarray(sampler.random(m))))
+                del probs
         else:
             seeds = sampler.bit_generator.random_raw(r) >> np.uint64(1)
             for i in range(r):

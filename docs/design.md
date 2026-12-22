@@ -131,6 +131,9 @@ weights** at both:
   sample picks its block from the cumulative block weights.
 - **Entries.** A second uniform picks the entry inside the block.
 
+A state of up to 16 qubits is one block, so the `average` mode samples many such trajectories
+in one pass, each as a block of its own.
+
 Integer sums are exact in any order, so the cumulative weights never decrease on either
 backend, and an outcome of probability 0 is never drawn.
 
@@ -138,7 +141,8 @@ backend, and an outcome of probability 0 is never drawn.
 
 The same seed on the same backend gives the same counts. A seeded NumPy generator on the
 host makes every per-row decision: the operator a trajectory draws, the binomial split of
-a branch. The device draws only the final samples.
+a branch. The device draws only final samples, and not those of noisy static circuits of up
+to 16 qubits, which also come from the host.
 
 Each draw is keyed to what it belongs to: a channel occurrence has its own stream indexed
 by row, and a branch's key folds in its outcome history. The counts therefore do not depend

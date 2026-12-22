@@ -22,7 +22,7 @@ import pytest
 
 from qhubsim import sampling
 from qhubsim.errors import InternalError
-from qhubsim.sampling import BLOCK, counts_from_indices, sample_indices
+from qhubsim.sampling import BLOCK, counts_from_indices, sample_indices, sample_rows
 
 DTYPES = (np.float32, np.float64)
 Z_999 = 3.090232306167813
@@ -263,6 +263,58 @@ def test_samples_feed_counts(backend):
     got = counts_from_indices(backend, idx, list(range(5)), 5)
     assert set(got) == {"00000", "11111"} and sum(got.values()) == n
     assert abs(got["11111"] - n / 2) <= 5 * math.sqrt(n / 4)
+
+
+# ---------------------------------------------------------------- sample_rows
+
+def sparse_rows(dtype) -> np.ndarray:
+    """Four rows of 64 weights, about half of them zero (both ends always), whose totals
+    differ by up to 18 orders of magnitude."""
+    rng = np.random.default_rng(12)
+    p = rng.uniform(0.25, 1.75, (4, 64)) * (rng.random((4, 64)) < 0.5)
+    p[:, [0, -1]] = 0.0
+    return (p * [[1e-9], [1.0], [1e9], [3.0]]).astype(dtype)
+
+
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_sample_rows_follows_each_row_and_never_draws_a_zero(backend, dtype):
+    p, n = sparse_rows(dtype), 50_000
+    u = np.random.default_rng(13).random(len(p) * n)
+    idx = sample_rows(backend, backend.xp.asarray(p), n, scripted(backend, u))
+    assert isinstance(idx, backend.xp.ndarray) and idx.dtype == np.int64
+    for row, got in zip(p.astype(np.float64), backend.to_host(idx).reshape(len(p), n)):
+        counts, some = np.bincount(got, minlength=row.size), row > 0
+        assert counts.size == row.size and counts[~some].sum() == 0
+        want = n * row[some] / row.sum()
+        assert chi2_stat(counts[some], want) < chi2_bound(some.sum() - 1, z=5.0)
+
+
+@pytest.mark.parametrize("u, end", [(0.0, 0), (1.0, -1)])
+def test_extreme_uniforms_stay_inside_their_row(backend, u, end):
+    p = sparse_rows(np.float32)
+    idx = backend.to_host(sample_rows(backend, backend.xp.asarray(p), 2, constant(backend, u)))
+    assert idx.tolist() == [i for row in p for i in [np.flatnonzero(row)[end]] * 2]
+
+
+def test_grouping_the_rows_does_not_change_the_samples(backend, monkeypatch):
+    p, n = sparse_rows(np.float32), 500
+    probs = backend.xp.asarray(p)
+    u = np.random.default_rng(14).random(len(p) * n)
+    whole = backend.to_host(sample_rows(backend, probs, n, scripted(backend, u)))
+    monkeypatch.setattr(sampling, "_SAMPLES_PER_PASS", 37)
+    draw = scripted(backend, u)
+    parts = [backend.to_host(sample_rows(backend, probs[a:b], n, draw))
+             for a, b in ((0, 1), (1, 4))]
+    np.testing.assert_array_equal(np.concatenate(parts), whole)
+
+
+@pytest.mark.parametrize("weight", [0.0, float("nan"), float("inf")])
+def test_a_row_without_a_finite_positive_total_raises_internal_error(backend, weight):
+    p = np.ones((3, 8), np.float32)
+    p[1] = weight
+    with pytest.raises(InternalError) as ei:
+        sample_rows(backend, backend.xp.asarray(p), 5, constant(backend, 0.5))
+    assert ei.value.code == "INTERNAL_INVARIANT"
 
 
 # ---------------------------------------------------------------- counts_from_indices
