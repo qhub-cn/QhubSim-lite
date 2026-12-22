@@ -13,7 +13,7 @@ The options of a run, its result, reproducibility and the error codes.
 | `device` | `--device D` | `auto` | `auto` (the GPU when CuPy can use one, else the CPU), `cpu`, `gpu`. |
 | `method` | `--method M` | `auto` | `statevector`; `density_matrix` (or `dm`): static circuits, 4^N amplitudes; `stabilizer`: Clifford gates and Pauli channels only, on the CPU; `auto`: `stabilizer` where it applies, else `statevector`. |
 | `precision` | `--precision P` | `single` | `single` (complex64), `double` (complex128). |
-| `fusion` | `--fusion K` | auto (`None`): 6 on NumPy, 3 on CuPy | `0` or `1`: no fusion; 2 to 10: the widest fused block, in qubits. `density_matrix` fuses to at most 4; the stabilizer routes do not fuse. |
+| `fusion` | `--fusion K` | auto (`None`): 6 on NumPy, 3 on CUDA, 4 on ROCm | `0` or `1`: no fusion; 2 to 10: the widest fused block, in qubits. `density_matrix` fuses to at most 4; the stabilizer routes do not fuse. |
 | `trajectories` | `--trajectories N` | `0`: auto, 1060 | 0 to 10 000 000. Used by `batched_trajectory` in `average` mode only. |
 | `sampling_mode` | `--sampling-mode M` | `average` | `average`, `per_trajectory`. Used by `batched_trajectory` only. |
 | `return_statevector` | | `False` | `True`, `False` ([The state vector](#the-state-vector)). |

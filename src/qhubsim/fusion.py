@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Circuit-level gate fusion: noiseless gates into diagonal / controlled / dense blocks.
 
-One greedy, commutation-aware pass over the op stream. Host side, NumPy complex128.
+Commutation-aware planning on qubit sets, then one product per block. Host side, NumPy
+complex128.
 
 A ``Block`` is a unitary in the form one ``StateBatch`` kernel takes:
 
@@ -28,29 +29,38 @@ dense.
   object; an ``IfElse`` comes back as a new ``IfElse`` with its bodies fused the same way)
   and nothing moves across it. A noisy gate is never merged or dropped, the identity gate
   that carries a measure's noise included.
-* Between fences, each noiseless gate joins an existing block or opens a new one at the
-  end. It may join the latest block that shares a qubit with it, or any block after that
-  one: the blocks in between act on other qubits, so it commutes past them (disjoint
-  support is the only commutation used). The latest sharing block is tried first, then
-  the later ones newest first (at most ``LOOKBACK`` of them, which keeps the pass
-  linear in the gate count).
-* A diagonal gate joins a diagonal block while their qubit union has at most
+* Between fences, the noiseless gates are planned into blocks in three steps. A gate only
+  ever moves past gates on other qubits (disjoint support is the only commutation used).
+
+  1. Fold (``_fold``): the one-qubit gates waiting on a qubit join the next wider gate on
+     it. A non-diagonal one does not join a diagonal gate, which keeps the latter diagonal.
+  2. Grow (``_grow``): the first gate left opens a block, which takes the earliest gate
+     that shares a qubit with it, fits, and has no gate left before it on any of its
+     qubits, until there is none.
+  3. Pack (``_pack``): each block in turn joins the latest block that shares a qubit with
+     it, or else the newest block after that one that it fits (at most ``LOOKBACK`` tried).
+
+  Growing breaks up long diagonal runs (a QFT, a dense QAOA), so the gates are also packed
+  directly, without steps 1 and 2, and the plan with fewer blocks is used. Every step is
+  linear in the gate count.
+* Diagonal gates and blocks join while their qubit union has at most
   ``max(diag_max_width, max_width)`` qubits, and the block stays diagonal; any other join
-  needs the union within ``max_width`` and makes the block dense. A gate wider than the
-  cap it needs forms a block of its own.
+  needs the union within ``max_width``. A gate wider than the cap it needs forms a block
+  of its own.
 * A block of one gate is ``classify`` of that gate (a dense one shares the gate's
   matrix). A block of several is their product on its qubits in ascending order, built
   in the block's own 2^k space, and is classified by that product, so a merged block can
   still come out controlled or diagonal.
 * ``max_width = 0`` classifies every noiseless gate in place: no merging, no reordering.
 
-The pass never folds ``Circuit.global_phase`` in, never writes a gate's matrix, and is
+Fusion never folds ``Circuit.global_phase`` in, never writes a gate's matrix, and is
 deterministic.
 """
 
 from __future__ import annotations
 
 import operator
+from collections import defaultdict, deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -69,7 +79,7 @@ STRUCTURE_TOL = 1e-12
 column outside a controlled subspace) is read as that value."""
 
 LOOKBACK = 32
-"""The most blocks (32) after the latest one sharing a qubit that a gate tries to join."""
+"""The most blocks (32) after the latest one sharing a qubit that a block tries to join."""
 
 MAX_FUSION_WIDTH = MAX_GATE_ARITY
 """The largest ``max_width`` / ``diag_max_width`` ``fuse`` accepts, 10 qubits (a
@@ -302,6 +312,9 @@ def _left_multiply(acc: np.ndarray, k: int, u: np.ndarray, positions: Sequence[i
         The ``2^k x 2^k`` product, a new array.
     """
     g = len(positions)
+    if g == 1:      # the common case: the qubit's axis between the bits above and below it
+        r: np.ndarray = np.matmul(u, acc.reshape(1 << (k - 1 - positions[0]), 2, -1))
+        return r.reshape(acc.shape)
     t = acc.reshape((2,) * k + (1 << k,))     # axis a holds block bit k-1-a
     ut = u.reshape((2,) * (2 * g))            # axis a: output bit g-1-a; g+a: input bit g-1-a
     r = np.tensordot(ut, t, axes=([2 * g - 1 - i for i in range(g)],
@@ -321,7 +334,7 @@ class _Open:
         qubits: The union of the members' qubits.
         diagonal: Whether every member is diagonal.
         members: The gates in application order, each with its diagonal (None if not
-            diagonal).
+            diagonal); empty once another block has absorbed this one.
     """
 
     __slots__ = ("qubits", "diagonal", "members")  # noqa: RUF023 - the docstring's order
@@ -330,6 +343,31 @@ class _Open:
         self.qubits = set(gate.qubits)
         self.diagonal = diag is not None
         self.members = [(gate, diag)]
+
+    def fits(self, other: _Open, width: int, diag_width: int) -> bool:
+        """Whether this block and ``other`` may become one under the width caps.
+
+        Args:
+            other: The other block.
+            width: The cap unless both are diagonal.
+            diag_width: The cap when both are diagonal.
+
+        Returns:
+            True when the union of their qubits is within the cap.
+        """
+        cap = diag_width if self.diagonal and other.diagonal else width
+        return len(self.qubits | other.qubits) <= cap
+
+    def absorb(self, other: _Open) -> None:
+        """Take over the members of ``other``, applied after this block's, and empty it.
+
+        Args:
+            other: The block to absorb.
+        """
+        self.qubits |= other.qubits
+        self.diagonal = self.diagonal and other.diagonal
+        self.members += other.members
+        other.members = []
 
     def finish(self) -> Block:
         """The Block the members make.
@@ -368,89 +406,125 @@ class _Open:
         return _block_of(_sealed(np.ascontiguousarray(acc)), qubits)
 
 
-class _Run:
-    """The blocks between two fences, in order, and the latest block on each qubit.
+def _fold(gates: list[_Open], width: int, diag_width: int) -> list[_Open]:
+    """Join each run of one-qubit gates to the next wider gate on its qubit.
+
+    A run that does not fit there, or that would make a diagonal gate non-diagonal, stays a
+    block of its own at the place of its first gate.
 
     Args:
-        width: The most qubits a block may grow to, unless the block and the gate joining
-            it are both diagonal.
-        diag_width: The most qubits a diagonal block may grow to with a diagonal gate (at
-            least ``width``).
+        gates: One block per gate, in order; changed in place.
+        width: The cap unless both sides of a join are diagonal.
+        diag_width: The cap when both are.
 
-    Attributes:
-        width: As given.
-        diag_width: As given.
-        blocks: The open blocks, in order.
-        last: For each qubit, the index in ``blocks`` of the latest block on it.
+    Returns:
+        The blocks left, in an order that applies the gates correctly.
     """
+    waiting: dict[int, _Open] = {}      # the run on each qubit since the last wider gate
+    for gate in gates:
+        if len(gate.qubits) == 1:
+            (q,) = gate.qubits
+            if q in waiting:
+                waiting[q].absorb(gate)
+            else:
+                waiting[q] = gate
+            continue
+        for q in gate.qubits:
+            run = waiting.pop(q, None)
+            if (run is not None and (run.diagonal or not gate.diagonal)
+                    and gate.fits(run, width, diag_width)):
+                gate.members[:0] = run.members
+                run.members = []
+    return [g for g in gates if g.members]
 
-    def __init__(self, width: int, diag_width: int) -> None:
-        self.width = width
-        self.diag_width = diag_width
-        self.blocks: list[_Open] = []
-        self.last: dict[int, int] = {}
 
-    def _fits(self, b: _Open, qubits: tuple[int, ...], diagonal: bool) -> bool:
-        """Whether a gate on ``qubits`` may join block ``b`` under the width caps.
+def _grow(groups: list[_Open], width: int, diag_width: int) -> list[_Open]:
+    """Grow one block at a time from the first group left.
 
-        Args:
-            b: The block the gate would join.
-            qubits: The gate's qubits.
-            diagonal: Whether the gate is diagonal.
+    A group is ready when it is the first one left on each of its qubits. The block takes
+    the earliest ready group that shares a qubit with it and fits, until there is none.
+    Only the first group left on each of the block's qubits is looked at, so the cost per
+    group does not depend on the circuit's size.
 
-        Returns:
-            True when the union of ``b``'s qubits and ``qubits`` has at most
-            ``diag_width`` qubits (gate and block both diagonal) or ``width`` (otherwise).
-        """
-        grown = len(b.qubits) + sum(1 for q in qubits if q not in b.qubits)
-        return grown <= (self.diag_width if diagonal and b.diagonal else self.width)
+    Args:
+        groups: The groups, in order; changed in place.
+        width: The cap unless both sides of a join are diagonal.
+        diag_width: The cap when both are.
 
-    def add(self, gate: Gate) -> None:
-        """Add a noiseless gate to a block of the run, or open a new block at the end.
+    Returns:
+        The blocks, in order.
+    """
+    left: defaultdict[int, deque[int]] = defaultdict(deque)     # per qubit, the groups left
+    for i, group in enumerate(groups):
+        for q in group.qubits:
+            left[q].append(i)
+    blocks = []
+    for first, block in enumerate(groups):
+        if not block.members:
+            continue
+        blocks.append(block)
+        taken: int | None = first
+        while taken is not None:
+            for q in groups[taken].qubits:
+                left[q].popleft()
+            if taken != first:
+                block.absorb(groups[taken])
+            heads = sorted({left[q][0] for q in block.qubits if left[q]})
+            taken = next((i for i in heads if block.fits(groups[i], width, diag_width)
+                          and all(left[q][0] == i for q in groups[i].qubits)), None)
+    return blocks
 
-        The gate joins the latest block that shares a qubit with it when it fits there
-        (``_fits``); otherwise the newest block after that one that it fits, trying at
-        most ``LOOKBACK`` of them, newest first (the blocks in between act on other
-        qubits, so the gate commutes past them). The block it ends in becomes the latest
-        on each of its qubits.
 
-        Args:
-            gate: A noiseless gate.
-        """
-        diag = _diagonal_of(gate.matrix)   # controls are looked for once the block is done
-        qubits = gate.qubits
-        diagonal = diag is not None
-        blocks = self.blocks
-        newest = len(blocks) - 1
-        floor = max((self.last.get(q, -1) for q in qubits), default=-1)
-        chosen = -1
-        if floor >= 0 and self._fits(blocks[floor], qubits, diagonal):
-            chosen = floor
+def _pack(groups: list[_Open], width: int, diag_width: int) -> list[_Open]:
+    """Join each group to an earlier block, or keep it as a new block at the end.
+
+    The latest block that shares a qubit with the group is tried first, then the blocks
+    after it, newest first, at most ``LOOKBACK`` of them; the group commutes past the blocks
+    in between, which act on other qubits.
+
+    Args:
+        groups: The groups, in order; changed in place.
+        width: The cap unless both sides of a join are diagonal.
+        diag_width: The cap when both are.
+
+    Returns:
+        The blocks, in order.
+    """
+    blocks: list[_Open] = []
+    last: dict[int, int] = {}       # the latest block on each qubit
+    for group in groups:
+        end = len(blocks)
+        floor = max((last.get(q, -1) for q in group.qubits), default=-1)
+        tries = [floor] if floor >= 0 else []
+        tries += range(end - 1, max(floor, end - 1 - LOOKBACK), -1)
+        chosen = next((i for i in tries if blocks[i].fits(group, width, diag_width)), end)
+        for q in group.qubits:
+            last[q] = chosen
+        if chosen == end:
+            blocks.append(group)
         else:
-            for i in range(newest, max(floor, newest - LOOKBACK), -1):
-                if self._fits(blocks[i], qubits, diagonal):
-                    chosen = i
-                    break
-        if chosen < 0:
-            blocks.append(_Open(gate, diag))
-            chosen = newest + 1
-        else:
-            b = blocks[chosen]
-            b.qubits.update(qubits)
-            b.diagonal = b.diagonal and diagonal
-            b.members.append((gate, diag))
-        for q in qubits:
-            self.last[q] = chosen
+            blocks[chosen].absorb(group)
+    return blocks
 
-    def flush(self, out: list[Block | Op]) -> None:
-        """Finish every open block into ``out`` and leave the run empty.
 
-        Args:
-            out: The fused op list; the finished Blocks are appended to it in order.
-        """
-        out.extend(b.finish() for b in self.blocks)
-        self.blocks = []
-        self.last = {}
+def _plan(gates: list[Gate], width: int, diag_width: int) -> list[Block]:
+    """The Blocks of the noiseless gates between two fences (module docstring).
+
+    Args:
+        gates: The gates, in order.
+        width: The checked ``max_width``; 0 classifies each gate alone.
+        diag_width: The checked ``diag_max_width``, at least ``width``.
+
+    Returns:
+        The finished Blocks, in order.
+    """
+    if width == 0:
+        return [classify(g) for g in gates]
+    members = [(g, _diagonal_of(g.matrix)) for g in gates]
+    caps = (width, diag_width)
+    grown = _pack(_grow(_fold([_Open(*m) for m in members], *caps), *caps), *caps)
+    packed = _pack([_Open(*m) for m in members], *caps)
+    return [b.finish() for b in min(grown, packed, key=len)]
 
 
 def _width(value: Any, name: str) -> int:
@@ -496,16 +570,13 @@ def _fuse(ops: Sequence[Op], width: int, diag_width: int) -> list[Any]:
         InternalError: ``INTERNAL_INVARIANT`` when an element of ``ops`` is not an IR op.
     """
     out: list[Any] = []
-    run = _Run(width, diag_width) if width > 0 else None
+    run: list[Gate] = []        # the noiseless gates since the last fence
     for op in ops:
         if isinstance(op, Gate) and not op.noise:
-            if run is None:
-                out.append(classify(op))
-            else:
-                run.add(op)
+            run.append(op)
             continue
-        if run is not None:
-            run.flush(out)
+        out.extend(_plan(run, width, diag_width))
+        run = []
         if isinstance(op, IfElse):
             # every body fused; the else-if chain walked in a loop (each link a new IfElse
             # whose else_ops is the next one), so a long chain does not recurse, and true
@@ -522,8 +593,7 @@ def _fuse(ops: Sequence[Op], width: int, diag_width: int) -> list[Any]:
         else:
             raise InternalError("INTERNAL_INVARIANT",
                                 f"fuse: {type(op).__name__} is not an IR op")
-    if run is not None:
-        run.flush(out)
+    out.extend(_plan(run, width, diag_width))
     return out
 
 

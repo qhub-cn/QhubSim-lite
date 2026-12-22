@@ -85,6 +85,10 @@ c = measure q;
 """
 
 
+def default_width(backend: Backend) -> int:
+    return DEFAULT_FUSION_WIDTH[backend.device.split(":")[0]]
+
+
 def fixture_text(name: str) -> str:
     return (FIXTURES / f"{name}.qasm").read_text(encoding="utf-8")
 
@@ -120,7 +124,7 @@ def test_bell_counts(backend: Backend) -> None:
     assert md["dispatch_path"] == "state_vector"
     assert md["trajectories"] == 1 and md["noise_present"] is False
     assert md["sampling_mode"] == "average"
-    assert md["fusion_width"] == DEFAULT_FUSION_WIDTH[backend.name]
+    assert md["fusion_width"] == default_width(backend)
     assert md["blocks"] >= 1
     for key in ("parse_time_s", "fusion_time_s", "compute_time_s", "total_time_s"):
         assert isinstance(md[key], float) and md[key] >= 0.0
@@ -250,8 +254,7 @@ def test_rand12x20_matches_unfused_reference(backend: Backend, precision: str,
     want = reference_state(circuit)
     assert res.statevector.dtype == DTYPE[precision]
     assert np.max(np.abs(res.statevector - want)) <= TOL[precision]
-    width = DEFAULT_FUSION_WIDTH[backend.name] if fusion is None else (0 if fusion <= 1
-                                                                        else fusion)
+    width = default_width(backend) if fusion is None else (0 if fusion <= 1 else fusion)
     assert res.metadata["fusion_width"] == width
     n_gates = sum(isinstance(op, Gate) for op in circuit.ops)
     if width == 0:
@@ -314,8 +317,11 @@ def test_narrow_dense_routing_matches_reference(backend: Backend, precision: str
 
 
 def test_routing_tables_cover_both_backends() -> None:
-    assert set(DEFAULT_FUSION_WIDTH) == set(DENSE_SLICE_MAX_WIDTH) == {"numpy", "cupy"}
-    assert dict(DEFAULT_FUSION_WIDTH) == {"numpy": 6, "cupy": 3}   # README: 6 on NumPy, 3 on CuPy
+    assert set(DENSE_SLICE_MAX_WIDTH) == {"numpy", "cupy"}
+    assert dict(DEFAULT_FUSION_WIDTH) == {"cpu": 6, "cuda": 3, "hip": 4}    # docs/reference.md
+    for name, device, width in (("numpy", "cpu", 6), ("cupy", "cuda:0 GPU", 3),
+                                ("cupy", "hip:1 GPU", 4)):
+        assert engine_mod._fusion_width(None, Backend(np, name, device)) == width
     assert all(2 <= w <= 10 for w in DEFAULT_FUSION_WIDTH.values())
     assert all(w in (0, 1, 2) for w in DENSE_SLICE_MAX_WIDTH.values())
 

@@ -15,7 +15,7 @@ import time
 import numpy as np
 import pytest
 
-from qhubsim import gates
+from qhubsim import fusion, gates
 from qhubsim.errors import InternalError, UsageError
 from qhubsim.fusion import Block, classify, fuse
 from qhubsim.ir import Barrier, Condition, Gate, IfElse, Measure, Reset
@@ -220,6 +220,59 @@ def test_merged_block_is_classified_by_its_product():
     (b,) = fuse([h, h_again], 2)
     assert b.kind == "diagonal" and b.qubits == (1,)
     np.testing.assert_allclose(b.matrix, [1, 1], atol=TOL)
+
+
+# ---------------------------------------------------------------- planning
+
+def brickwork(n: int, layers: int) -> list[Gate]:
+    """``layers`` of a one-qubit gate on every qubit, then cx on alternating neighbours."""
+    ops = []
+    for layer in range(layers):
+        ops += [std("sx", q) for q in range(n)]
+        ops += [std("cx", q, q + 1) for q in range(layer % 2, n - 1, 2)]
+    return ops
+
+
+def test_brickwork_plans_few_blocks():
+    """Growing one block at a time gives 73 blocks; packing gate by gate gives 125."""
+    assert len(fuse(brickwork(24, 50), 6)) <= 80
+
+
+def test_qft_keeps_its_diagonal_runs():
+    """Growing alone gives 33 blocks here, packing gate by gate 30: the smaller plan is used."""
+    ops = [std("h", q) for q in range(24)]
+    for i in range(23, -1, -1):
+        ops += [std("h", i)] + [std("cp", j, i, params=(0.1,)) for j in range(i - 1, -1, -1)]
+    assert len(fuse(ops, 6)) <= 30
+
+
+def test_one_qubit_gates_do_not_join_a_gate_wider_than_the_cap():
+    h0, ccx, h2 = std("h", 0), std("ccx", 0, 1, 2), std("h", 2)
+    out = fuse([h0, ccx, h2], 2)
+    assert [(b.kind, b.qubits) for b in out] == [
+        ("dense", (0,)), ("controlled", (0, 1, 2)), ("dense", (2,))]
+
+
+@pytest.mark.parametrize("name", ["wide", "deep", "one qubit"])
+def test_planning_work_per_gate_is_bounded(name: str, monkeypatch: pytest.MonkeyPatch):
+    """The joins tried per gate do not grow with the circuit (at most 9 in these cases)."""
+    if name == "wide":
+        ops = brickwork(1000, 10)
+    elif name == "deep":
+        ops = brickwork(5, 1500)
+    else:
+        ops = [std("sx", 0)] * 10_000
+    tried = 0
+    real = fusion._Open.fits
+
+    def counting(self, *args):
+        nonlocal tried
+        tried += 1
+        return real(self, *args)
+
+    monkeypatch.setattr(fusion._Open, "fits", counting)
+    fuse(ops, 3)
+    assert 0 < tried <= 20 * len(ops)
 
 
 # ---------------------------------------------------------------- fences

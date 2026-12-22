@@ -86,11 +86,11 @@ from .validate import validate
 
 _log = logging.getLogger(__name__)
 
-DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"numpy": 6, "cupy": 3})
-"""Default fusion width in qubits for each backend.
+DEFAULT_FUSION_WIDTH: Mapping[str, int] = MappingProxyType({"cpu": 6, "cuda": 3, "hip": 4})
+"""Default fusion width in qubits for each kind of device (the start of ``Backend.device``).
 
-``fusion=None`` selects 6 on NumPy and 3 on CuPy. On NumPy a block costs up to two passes
-over the state (a transpose-copy and a matrix product) whatever its width, so few, wide
+``fusion=None`` selects 6 on NumPy, 3 on CUDA and 4 on ROCm. On NumPy a block costs up to two
+passes over the state (a transpose-copy and a matrix product) whatever its width, so few, wide
 blocks are faster; on CuPy a block of up to 5 qubits (4 on a ROCm device) is one in-place
 pass whose time grows with its width. Density-matrix runs cap this width at
 ``qhubsim.density.DM_FUSION_CAP``; stabilizer routes do not fuse gates.
@@ -277,9 +277,9 @@ class RunOptions:
         precision: ``"single"`` (default) for complex64 amplitudes, or ``"double"``
             for complex128. Stabilizer routes do not store amplitudes.
         fusion: Maximum fused block width in qubits. ``None`` (default) selects 6
-            on NumPy or 3 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set
-            the cap. Density-matrix runs cap the selected width at 4. Stabilizer
-            routes ignore it.
+            on NumPy, 3 on CUDA or 4 on ROCm. Values 0 and 1 disable fusion; 2
+            through 10 set the cap. Density-matrix runs cap the selected width at 4.
+            Stabilizer routes ignore it.
         trajectories: Trajectory count, from 0 through ``MAX_SHOTS``, for static noisy
             state-vector runs in ``"average"`` mode. The default, 0, selects 1060. Other
             routes and ``"per_trajectory"`` mode ignore it.
@@ -524,18 +524,18 @@ def _fusion_width(fusion: int | None, backend: Backend) -> int:
         backend: The backend the run takes.
 
     Returns:
-        The backend's ``DEFAULT_FUSION_WIDTH`` for None; 0 for 0 or 1 (each gate
+        The device's ``DEFAULT_FUSION_WIDTH`` for None; 0 for 0 or 1 (each gate
         applied alone); else ``fusion``.
 
     Raises:
         InternalError: ``INTERNAL_INVARIANT`` when ``DEFAULT_FUSION_WIDTH`` has no entry
-            for the backend.
+            for the device.
     """
     if fusion is None:
         try:
-            return DEFAULT_FUSION_WIDTH[backend.name]
+            return DEFAULT_FUSION_WIDTH[backend.device.split(":")[0]]
         except KeyError:
-            raise invariant(f"no default fusion width for backend {backend.name!r}") from None
+            raise invariant(f"no default fusion width for device {backend.device!r}") from None
     return 0 if fusion <= 1 else fusion
 
 

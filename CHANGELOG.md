@@ -26,6 +26,9 @@
   gate's order.
 - A gate modifier must be followed by a gate name or `gphase`: `inv @ "s" q[0];` is
   `E_CIRCUIT_SYNTAX`.
+- Gate fusion plans fewer blocks: random, CZ-layer and QAOA circuits run faster. Rounding can
+  change seeded counts in rare cases.
+- The default fusion width on ROCm is 4 (was 3); it stays 3 on CUDA and 6 on NumPy.
 
 ## 0.0.1
 

@@ -102,7 +102,7 @@ DM_FUSION_CAP = 4
 """Cap on the fusion width of a ``density_matrix`` run (4).
 
 The engine takes the smaller of this and the width the run resolves (``fusion`` given, or the
-backend's ``qhubsim.engine.DEFAULT_FUSION_WIDTH``); ``metadata.fusion_width`` records the
+device's ``qhubsim.engine.DEFAULT_FUSION_WIDTH``); ``metadata.fusion_width`` records the
 result. A fused block is applied twice here, to the ket and to the bra qubits."""
 
 

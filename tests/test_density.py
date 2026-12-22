@@ -121,7 +121,7 @@ def channel_circuit(ann: str, k: int, n: int) -> str:
 
 
 def default_width(backend: Backend) -> int:
-    return min(DEFAULT_FUSION_WIDTH[backend.name], density.DM_FUSION_CAP)
+    return min(DEFAULT_FUSION_WIDTH[backend.device.split(":")[0]], density.DM_FUSION_CAP)
 
 
 def dm_state(circuit, backend: Backend, precision: str, width: int | None = None) -> StateBatch:

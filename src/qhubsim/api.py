@@ -129,8 +129,8 @@ def simulate(source: Source, *, shots: int = 1024, seed: int = 0, device: str = 
         precision: ``"single"`` (default) uses complex64 amplitudes; ``"double"`` uses
             complex128. Stabilizer routes do not store amplitudes.
         fusion: Maximum fused block width in qubits. ``None`` (default) selects 6 on
-            NumPy or 3 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set the cap.
-            Density-matrix runs cap the selected width at 4. Stabilizer routes ignore it.
+            NumPy, 3 on CUDA or 4 on ROCm. Values 0 and 1 disable fusion; 2 through 10 set
+            the cap. Density-matrix runs cap the selected width at 4. Stabilizer routes ignore it.
         trajectories: Number of noise trajectories, from 0 to 10,000,000, for a static
             noisy state-vector run in ``"average"`` mode. The default, 0, selects 1060.
             Other routes and ``"per_trajectory"`` mode ignore this value.

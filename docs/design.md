@@ -104,10 +104,22 @@ channel alone, so a row's arithmetic never depends on the rows that share its ch
 
 ## Fusion
 
-Fusion is one greedy pass that takes commutation into account and uses no cost model. A
-block grows while its qubits stay within the width cap. Runs of diagonal gates stay
-diagonal blocks. Barriers, noise, measurements, resets and `if` boundaries are fences.
-`fusion=0` turns it off. The tests compare fused against unfused state vectors.
+Fusion plans blocks on qubit sets alone, with no cost model, and multiplies each block's
+matrices once at the end. Barriers, noise, measurements, resets and `if` boundaries are
+fences. Between two fences:
+
+1. **Fold.** One-qubit gates join the next wider gate on their qubit, unless that would make
+   a diagonal gate non-diagonal.
+2. **Grow.** The first gate left opens a block. The block takes the next gate that shares a
+   qubit with it, keeps it within the width cap and has no gate left before it on its
+   qubits, until there is none.
+3. **Pack.** Each block joins an earlier one that it fits and can commute back to, which puts
+   small blocks on different qubits together.
+
+Growing breaks up long runs of diagonal gates, as in a QFT, so the gates are also packed
+directly and the plan with fewer blocks is used. A block of diagonal gates stays diagonal and
+may reach 10 qubits. The planning time is linear in the number of gates. `fusion=0` turns
+fusion off. The tests compare fused against unfused state vectors.
 
 ## Sampling
 
@@ -180,7 +192,7 @@ Neoverse-V2 cores, one GCD of an AMD MI250X, and a node with 2 × AMD EPYC 7763 
 
 | Constant | Where | Value | Sets |
 |---|---|---|---|
-| `DEFAULT_FUSION_WIDTH` | `engine.py` | 6 on NumPy, 3 on CuPy | the default fusion width |
+| `DEFAULT_FUSION_WIDTH` | `engine.py` | 6 on NumPy, 3 on CUDA, 4 on ROCm | the default fusion width |
 | `RAW_MAX_TARGETS`, `HIP_MAX_TARGETS` | `_gpu_kernels.py` | 5 on CUDA, 4 on ROCm | the widest block the in-place GPU kernel applies |
 | `DENSE_SLICE_MAX_WIDTH` | `engine.py` | 1 | the widest dense block the array path applies by slices |
 | `STACKED_MIN_SHARE` | `channel_apply.py` | 2.0 | the share of rows at which a channel takes the batched product; above 1, so never by share |
@@ -190,17 +202,19 @@ Neoverse-V2 cores, one GCD of an AMD MI250X, and a node with 2 × AMD EPYC 7763 
 **Fusion width.** Compute time in seconds, single precision, for a 50-layer random circuit
 of 28 qubits on the GPUs and 24 qubits on the CPUs:
 
-| Fusion width | GH200 | MI250X GCD | Neoverse-V2, 70 cores | EPYC, 128 cores |
+| Fusion width | GH200 | MI250X GCD | Neoverse-V2, 72 cores | EPYC, 128 cores |
 |---|---|---|---|---|
-| 3 | **0.537** | 1.61 | – | – |
-| 4 | 0.612 | **1.60** | 0.763 | 3.29 |
-| 5 | 0.660 | 4.31 | **0.644** | 2.40 |
-| 6 | 0.971 | 4.80 | 0.662 | 2.14 |
-| 7 | 0.992 | 3.40 | 0.790 | **1.96** |
+| 3 | 0.564 | 1.592 | – | – |
+| 4 | **0.500** | **1.204** | – | – |
+| 5 | 0.508 | – | 0.415 | 1.745 |
+| 6 | – | – | **0.393** | 1.315 |
+| 7 | – | – | 0.433 | **1.056** |
 
-On a GPU a narrow block is one in-place pass whose time grows with its width, so narrow
-blocks win. On a CPU a block costs a matrix product and at most one copy whatever its
-width, so wide blocks win. The `fusion` option overrides the default.
+On a GPU a narrow block is one in-place pass whose time grows with its width, so blocks
+of 3 or 4 qubits win. On a CPU a block costs a matrix product and at most one copy whatever
+its width, so wide blocks win. CUDA stays at 3 because width 4 loses on other circuits: one
+of RY and CZ layers takes 0.429 s at width 3 and 0.483 s at width 4. The `fusion` option
+overrides the default.
 
 On the MI250X the 5-qubit kernel is slower than the copy and matrix product, so ROCm stops
 at 4. A generic one-qubit block is faster by slices on every machine and a generic two-qubit
