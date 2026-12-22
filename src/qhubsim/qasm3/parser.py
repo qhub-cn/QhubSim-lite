@@ -86,7 +86,14 @@ MAX_GATE_EXPANSION_DEPTH = 64
 MAX_INLINE_EXPANSION = 1 << 14
 """Most gates an inlined custom-gate call may expand to, 16384.
 
-A larger call becomes one ``Gate`` holding the composed matrix.
+A called body that emits no gate counts as one, which bounds the walk. A larger call becomes
+one ``Gate`` holding the composed matrix.
+"""
+MAX_CIRCUIT_OPS = 1 << 22
+"""Most operations broadcast and inlining may expand a circuit to, 4194304.
+
+Each broadcast iteration of a gate call and each measured or reset qubit counts one; an
+inlined call also counts its gates as ``MAX_INLINE_EXPANSION`` does.
 """
 MAX_COMPOSITION_WORK = 1 << 38
 """Complex multiply-adds composing one call's body into its matrix may cost. A modifier's own
@@ -95,7 +102,7 @@ counted."""
 MIN_COMPOSITION_CHARGE = 1 << 14
 """Least work one composition step is charged against ``MAX_COMPOSITION_WORK``."""
 MAX_GATE_MEMO_BYTES = 64 << 20
-"""Bytes of composed custom-gate matrices kept for reuse."""
+"""Bytes of composed custom-gate and modifier-built matrices kept for reuse."""
 MAX_MODIFIED_QUBITS = 10
 """Widest gate a modifier may build or a ``gate`` statement may define, 10 qubits."""
 
@@ -455,6 +462,8 @@ class _GateDef:
         line: The line of the gate's name in the definition, for messages.
         seq: The definition's place among the definitions, 0 first
             (``_Parser.custom_gate``).
+        too_large: Whether a call was found to pass ``MAX_INLINE_EXPANSION``. The count
+            depends on the definitions alone, not on a call's parameters or qubits.
     """
 
     name: str
@@ -463,6 +472,7 @@ class _GateDef:
     body: list[Token]          # ends in an eof token at the closing brace
     line: int
     seq: int = 0               # place among the definitions, 0 first (_Parser.custom_gate)
+    too_large: bool = False    # a call passes MAX_INLINE_EXPANSION
 
 
 class _InlineTooLarge(Exception):
@@ -477,7 +487,7 @@ class _InlineSink:
     Attributes:
         out: The op list.
         phase: The global phase the body's ``gphase`` statements add up to, in [-π, π].
-        count: The number of gates emitted so far.
+        count: The number of gates emitted so far, plus one per nested body without gates.
     """
 
     def __init__(self, out: list[Op]) -> None:
@@ -494,15 +504,19 @@ class _InlineSink:
             qubits: The call-site qubits it acts on.
             matrix: The gate's matrix.
             factors: Unused; the signature is ``_Accumulator.gate``'s.
+        """
+        self.add_one()
+        self.out.append(Gate(name, cast("tuple[int, ...]", qubits), matrix))
+
+    def add_one(self) -> None:
+        """Count one gate, or one nested body without gates.
 
         Raises:
-            _InlineTooLarge: When the call would expand to more than
-                ``MAX_INLINE_EXPANSION`` gates.
+            _InlineTooLarge: When the count passes ``MAX_INLINE_EXPANSION``.
         """
         self.count += 1
         if self.count > MAX_INLINE_EXPANSION:
             raise _InlineTooLarge
-        self.out.append(Gate(name, cast("tuple[int, ...]", qubits), matrix))
 
     def add_phase(self, gamma: float) -> None:
         """Add a body's global phase e^{iγ} to ``phase``.
@@ -606,12 +620,15 @@ class _Parser:
         heights: Per composed custom gate, the expansion depth its body reaches, itself
             included; on a memo hit it stands in for the walk in the
             ``MAX_GATE_EXPANSION_DEPTH`` check.
-        memo: Composed custom-gate matrices with their rounded-factor counts, keyed by the
-            gate's name and the exact parameter values (``materialise``).
+        memo: Matrices with their rounded-factor counts: composed custom gates, keyed by
+            the gate's name and the exact parameter values (``materialise``), and
+            modifier-built gates, keyed by these, the definition's ``seq`` (None for a
+            built-in) and the modifiers (``parse_gate_call``).
         memo_bytes: The bytes of the matrices in ``memo``, at most
             ``MAX_GATE_MEMO_BYTES``.
         work: The complex multiply-adds charged to the current composition budget.
         work_call: The call that started the current composition budget.
+        ops: The operations counted against ``MAX_CIRCUIT_OPS``.
         last_annotation: The last annotation token read, for an error at end of file.
     """
 
@@ -630,10 +647,11 @@ class _Parser:
         self.expanding: list[str] = []
         self.deepest = 0
         self.heights: dict[str, int] = {}
-        self.memo: dict[tuple[str, tuple[str, ...]], tuple[np.ndarray, int]] = {}
+        self.memo: dict[tuple[object, ...], tuple[np.ndarray, int]] = {}
         self.memo_bytes = 0
         self.work = 0
         self.work_call: Token | None = None
+        self.ops = 0
         self.last_annotation: Token | None = None
 
     # ---- token helpers ------------------------------------------------------------------
@@ -858,6 +876,23 @@ class _Parser:
             self.fail("CIRCUIT_DUPLICATE_QUBIT", at,
                       f"{what} names qubit {qubits[d[0]]} twice (operands {d[0]} and {d[1]}); "
                       "an operation's qubits must be distinct")
+
+    def count_ops(self, n: int, at: Token) -> None:
+        """Count ``n`` operations towards ``MAX_CIRCUIT_OPS``.
+
+        Args:
+            n: The number of operations a statement expands to.
+            at: The statement's token, where the error points.
+
+        Raises:
+            ResourceError: ``RESOURCE_LIMIT`` when the circuit passes the limit.
+        """
+        self.ops += n
+        if self.ops > MAX_CIRCUIT_OPS:
+            raise ResourceError("RESOURCE_LIMIT", f"the circuit expands to more than "
+                                f"{MAX_CIRCUIT_OPS} operations", "register broadcast and inlined "
+                                "custom gates multiply the operations; use fewer of them, or "
+                                "split the circuit", self.loc(at))
 
     # ---- drive --------------------------------------------------------------------------
     def run(self) -> Circuit:
@@ -1320,7 +1355,9 @@ class _Parser:
         Raises:
             CircuitError: ``CIRCUIT_REDECLARED`` for a name already used by a register,
                 an alias or a gate; ``CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown
-                register; ``CIRCUIT_SYNTAX`` for an alias that mixes qubits and bits.
+                register; ``CIRCUIT_SYNTAX`` for an alias that mixes qubits and bits;
+                ``CIRCUIT_REGISTER_SIZE`` for one of more than ``MAX_REGISTER_TOTAL``
+                elements.
         """
         self.advance()
         name_t = self.expect_ident("an alias name")
@@ -1343,7 +1380,11 @@ class _Parser:
                 is_q = r.is_quantum
             elif is_q != r.is_quantum:
                 self.fail("CIRCUIT_SYNTAX", r_t, f"alias '{name}' mixes qubits and classical bits")
-            indices.extend(self.parse_index_spec(r, r_t) if self.match("[") else r.indices)
+            part = self.parse_index_spec(r, r_t) if self.match("[") else r.indices
+            if len(indices) + len(part) > MAX_REGISTER_TOTAL:
+                self.fail("CIRCUIT_REGISTER_SIZE", r_t, f"alias '{name}' has more than "
+                          f"{MAX_REGISTER_TOTAL} elements")
+            indices.extend(part)
             if not self.match("++"):
                 break
         self.expect_punct(";")
@@ -1591,6 +1632,7 @@ class _Parser:
         if d:
             self.fail("CIRCUIT_MEASURE", at, f"the {form} statement writes classical bit "
                       f"{cbits[d[0]]} twice (targets {d[0]} and {d[1]})")
+        self.count_ops(len(qbits), at)
         readout = tuple(noise)
         if readout and len(qbits) > 1:
             # the channel spans every measured qubit: an identity gate carries it
@@ -1613,6 +1655,7 @@ class _Parser:
         qbits = self.parse_qubit_list()
         self.expect_punct(";")
         self.check_distinct(qbits, at, "the reset statement")
+        self.count_ops(len(qbits), at)
         out.extend(Reset(q) for q in qbits)
 
     # ---- operands -------------------------------------------------------------------------
@@ -1624,7 +1667,7 @@ class _Parser:
         """
         out = self.parse_operand(True)
         while self.match(","):
-            out = out + self.parse_operand(True)
+            out.extend(self.parse_operand(True))
         return out
 
     def parse_qubit_groups(self) -> list[list[int]]:
@@ -1647,7 +1690,7 @@ class _Parser:
         """
         out = self.parse_operand(False)
         while self.match(","):
-            out = out + self.parse_operand(False)
+            out.extend(self.parse_operand(False))
         return out
 
     def parse_operand(self, want_quantum: bool) -> list[int]:
@@ -1657,8 +1700,8 @@ class _Parser:
             want_quantum: True for a qubit operand, False for a classical bit operand.
 
         Returns:
-            The indices the operand names, in order; in a gate body, the qubit the formal
-            is bound to, alone.
+            A new list of the indices the operand names, in order; in a gate body, the
+            qubit the formal is bound to, alone.
 
         Raises:
             CircuitError: ``CIRCUIT_UNKNOWN_IDENTIFIER`` for an unknown register or
@@ -1980,7 +2023,8 @@ class _Parser:
         Raises:
             CircuitError: ``CIRCUIT_ARITY`` for a control count that is not an integer of
                 at least 1; ``CIRCUIT_UNSUPPORTED`` for one above
-                ``MAX_MODIFIED_QUBITS``; ``CIRCUIT_SYNTAX`` for a missing ``@``.
+                ``MAX_MODIFIED_QUBITS``; ``CIRCUIT_SYNTAX`` for a missing ``@`` or when
+                no gate name follows the chain.
         """
         mods: list[_Mod] = []
         while self.peek().kind == KEYWORD and self.peek().text in _MODIFIERS:
@@ -2009,6 +2053,10 @@ class _Parser:
                           "a modifier is written `ctrl @ x q[0], q[1];`, `inv @ s q[0];`, "
                           "`pow(2) @ t q[0];`")
             mods.append(m)
+        t = self.peek()
+        if t.kind != IDENT and not t.is_keyword("gphase"):
+            self.fail("CIRCUIT_SYNTAX", t, f"expected a gate name after the gate modifiers, found "
+                      f"{t.describe()}")
         return mods
 
     def parse_gate_call(self, out: list[Op] | None, noise: Sequence[NoiseAnnotation],
@@ -2072,13 +2120,21 @@ class _Parser:
         spec = None
         if mods:
             spec = self.resolve_base_gate(name_t, is_gphase, params)
-            try:
-                for m in reversed(mods):     # innermost first
-                    spec = self.apply_modifier(spec, m)
-            except CircuitError as exc:
-                if exc.loc is not None:
-                    raise
-                self.fail(exc.code, name_t, f"'{text}': {exc.reason}", exc.hint)  # its matrix
+            key = (name, custom.seq if custom else None, tuple(p.hex() for p in params),
+                   tuple((m.kind, m.n_ctrl, m.exponent.hex()) for m in mods))
+            hit = self.memo.get(key)
+            if hit is not None:
+                spec = _Spec("matrix", total, matrix=hit[0], factors=hit[1])
+            else:
+                try:
+                    for m in reversed(mods):     # innermost first
+                        spec = self.apply_modifier(spec, m)
+                except CircuitError as exc:
+                    if exc.loc is not None:
+                        raise
+                    self.fail(exc.code, name_t, f"'{text}': {exc.reason}", exc.hint)  # its matrix
+                if spec.kind == "matrix":
+                    self.remember(key, (cast(np.ndarray, spec.matrix), spec.factors))
         noise = tuple(noise)
 
         def emit_one(qs: list[int]) -> None:
@@ -2141,6 +2197,8 @@ class _Parser:
                           f"size is a multiple of {total}")
             emit_one(groups[0])
             return
+        if not self.body:
+            self.count_ops(mult, name_t)
         for b in range(mult):
             emit_one([c[0] if len(c) == 1 else c[b] for c in cols])
 
@@ -2361,8 +2419,10 @@ class _Parser:
                                            or (integer_k and g.name in _ANGLE_SCALED)):
                     return replace(g, params=[finite(g.params[0] * k)], **named)
                 if g.name in _QISKIT_POWER_PHASE:
-                    angle = finite(_QISKIT_POWER_PHASE[g.name] * k)
-                    return replace(g, name="p", params=[angle], **named)
+                    phase = _QISKIT_POWER_PHASE[g.name]
+                    if integer_k and abs(k) > 1 << 16:     # modulo the order, as gates.power
+                        k = math.fmod(k, math.tau / abs(phase))
+                    return replace(g, name="p", params=[finite(phase * k)], **named)
             g = _to_matrix(g)
             try:
                 mat, factors = power_with_factors(cast(np.ndarray, g.matrix), k, g.factors)
@@ -2479,7 +2539,8 @@ class _Parser:
         A call without noise is inlined through an ``_InlineSink``, its body's phase
         added to the global phase (except inside an ``if`` body). A call with noise, or
         one whose expansion passes ``MAX_INLINE_EXPANSION`` gates, is one Gate holding
-        the composed matrix (``materialise``).
+        the composed matrix (``materialise``); the definition remembers the latter
+        (``_GateDef.too_large``), so its later calls are not walked.
 
         Args:
             call_t: The call's token.
@@ -2490,14 +2551,16 @@ class _Parser:
             out: The op list.
         """
         self.check_gate_width(g, call_t)
-        if not noise:
+        if not noise and not g.too_large:
             mark = len(out)
             sink = _InlineSink(out)
             try:
                 self.walk_body(g, params, dict(zip(g.qubits, qs)), sink, call_t)
             except _InlineTooLarge:
                 del out[mark:]
+                g.too_large = True
             else:
+                self.count_ops(sink.count, call_t)
                 if not self.if_depth:
                     self.global_phase = _add_angle(self.global_phase, sink.phase)
                 return
@@ -2520,7 +2583,10 @@ class _Parser:
         sink = cast(_Body, self.body).sink     # called inside a gate body only
         if isinstance(sink, _InlineSink):
             self.check_gate_width(g, call_t)
+            before = sink.count
             self.walk_body(g, params, dict(zip(g.qubits, qs)), sink, call_t)
+            if sink.count == before:
+                sink.add_one()
         else:
             sink.gate(g.name, qs, *self.materialise(g, params, call_t))
 
@@ -2571,13 +2637,23 @@ class _Parser:
         m = acc.total
         m.flags.writeable = False         # shared by the memo and its Gates (ir.frozen_matrix)
         composed = (m, max(acc.factors, 1))
-        if self.memo_bytes + m.nbytes > MAX_GATE_MEMO_BYTES:
+        self.remember(key, composed)
+        return composed
+
+    def remember(self, key: tuple[object, ...], composed: tuple[np.ndarray, int]) -> None:
+        """Store a matrix in ``memo``, emptied first if it would pass its byte limit.
+
+        Args:
+            key: The gate's key (``memo``).
+            composed: The read-only matrix and its rounded-factor count.
+        """
+        nbytes = composed[0].nbytes
+        if self.memo_bytes + nbytes > MAX_GATE_MEMO_BYTES:
             self.memo.clear()
             self.memo_bytes = 0
         if key not in self.memo:
             self.memo[key] = composed
-            self.memo_bytes += m.nbytes
-        return composed
+            self.memo_bytes += nbytes
 
     def charge(self, work: int) -> None:
         """Charge one composition step to the current call's budget.
@@ -2690,7 +2766,8 @@ def parse(text: str, filename: str | None = None) -> Circuit:
         CircuitError: The first parsing error, with a ``file:line:column`` location
             when available.
         UsageError: ``USAGE_BAD_VALUE`` if ``text`` is not a string.
-        ResourceError: ``RESOURCE_LIMIT`` if parsing reaches the interpreter's
+        ResourceError: ``RESOURCE_LIMIT`` if the circuit expands to more than
+            ``MAX_CIRCUIT_OPS`` operations or parsing reaches the interpreter's
             recursion limit.
     """
     if not isinstance(text, str):
@@ -2705,5 +2782,5 @@ def parse(text: str, filename: str | None = None) -> Circuit:
                             "expressions") from None
 
 
-__all__ = ["MAX_GATE_EXPANSION_DEPTH", "MAX_IF_NESTING", "MAX_INLINE_EXPANSION",
+__all__ = ["MAX_CIRCUIT_OPS", "MAX_GATE_EXPANSION_DEPTH", "MAX_IF_NESTING", "MAX_INLINE_EXPANSION",
            "MAX_MODIFIED_QUBITS", "MAX_REGISTER_TOTAL", "REDEFINABLE", "STDGATES_INC", "parse"]

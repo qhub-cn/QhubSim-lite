@@ -212,15 +212,17 @@ def parse_uint_text(text: str) -> int | None:
     return value
 
 
-def _follows_gate_modifier(out: list[Token]) -> bool:
+def _follows_gate_modifier(out: list[Token], closes_modifier: bool) -> bool:
     """Tell whether the tokens so far end in a gate modifier.
 
     After a modifier a following ``@`` is the modifier separator, not an annotation: the
     modifier is ``ctrl``, ``negctrl``, ``inv``, or the ``)`` that closes ``ctrl(n)``,
-    ``negctrl(n)`` or ``pow(k)`` (found by walking back to its matching ``(``).
+    ``negctrl(n)`` or ``pow(k)``.
 
     Args:
         out: The tokens emitted so far, in source order.
+        closes_modifier: Whether the ``(`` matching the last ``)`` follows ``ctrl``,
+            ``negctrl`` or ``pow``.
 
     Returns:
         True when the last token ends a gate modifier.
@@ -230,21 +232,7 @@ def _follows_gate_modifier(out: list[Token]) -> bool:
     last = out[-1]
     if last.kind == KEYWORD and last.text in ("ctrl", "negctrl", "inv"):
         return True
-    if not last.is_punct(")"):
-        return False
-    depth = 0
-    for i in range(len(out) - 1, -1, -1):
-        t = out[i]
-        if t.kind != PUNCT:
-            continue
-        if t.text == ")":
-            depth += 1
-        elif t.text == "(":
-            depth -= 1
-            if depth == 0:
-                return i > 0 and out[i - 1].kind == KEYWORD and out[i - 1].text in (
-                    "ctrl", "negctrl", "pow")
-    return False
+    return closes_modifier and last.is_punct(")")
 
 
 def tokenize(src: str, filename: str | None = None) -> list[Token]:
@@ -266,6 +254,8 @@ def tokenize(src: str, filename: str | None = None) -> list[Token]:
     pos = 0
     line = 1
     line_start = 0                 # index of the first character of the current line
+    parens: list[bool] = []        # per open "(": whether it follows ctrl, negctrl or pow
+    closes_modifier = False        # the entry of the "(" that the last ")" closed
 
     def consume(end: int) -> None:
         """Advance ``pos`` to ``end``, keeping ``line`` and ``line_start`` current.
@@ -308,7 +298,8 @@ def tokenize(src: str, filename: str | None = None) -> list[Token]:
         c = src[pos]
         if c == "@":
             nxt = src[pos + 1] if pos + 1 < n else ""
-            if _follows_gate_modifier(out) or not (nxt == "_" or (nxt.isascii() and nxt.isalpha())):
+            if (_follows_gate_modifier(out, closes_modifier)
+                    or not (nxt == "_" or (nxt.isascii() and nxt.isalpha()))):
                 out.append(Token(PUNCT, "@", line, col))
                 consume(pos + 1)
                 continue
@@ -346,6 +337,11 @@ def tokenize(src: str, filename: str | None = None) -> list[Token]:
             out.append(Token(PUNCT, two, line, col))
             consume(pos + 2)
             continue
+        if c == "(":
+            parens.append(bool(out) and out[-1].kind == KEYWORD
+                          and out[-1].text in ("ctrl", "negctrl", "pow"))
+        elif c == ")":
+            closes_modifier = bool(parens) and parens.pop()
         out.append(Token(PUNCT, c, line, col))
         consume(pos + 1)
 

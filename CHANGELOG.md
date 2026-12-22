@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- `average` sampling: rare outcomes now appear at their exact expected rate over seeds. The
+  seeded counts of noisy static state-vector runs change.
+- A `reset` of a qubit nothing later uses no longer creates branches or a full pass per shot.
+  The seeded counts of such circuits change.
+- `--output /dev/stdout`, `/dev/stderr`, `/dev/fd/N` and `/proc/self/fd/N` write to the open
+  descriptor and keep what a redirected file already holds; an empty `--output` is refused
+  before the run.
+- The memory check of the stabilizer routes includes the counts.
+- The memory of a mid-circuit measurement stays within the checked estimate on the CPU.
+- `trajectories` is at most 10,000,000; the MCP tool `capabilities` reports the limit.
+- A source of the wrong type, such as a Qiskit circuit, gets a hint that names the conversion.
+- `QhubSimError` can be imported from `qhubsim`.
+- Nested custom gates whose bodies hold no gate no longer take exponential time to parse, and a
+  custom gate too large to inline is expanded once instead of at every call.
+- A circuit that broadcast and custom gates expand to more than 2^22 operations is refused
+  (`E_RESOURCE_LIMIT`).
+- A `let` alias of more than 4096 elements is refused (`E_CIRCUIT_REGISTER_SIZE`).
+- Long operand lists and long runs of `)@` parse in linear time; parameterless gates parse
+  faster.
+- Repeated calls of one modified gate, such as `ctrl(9) @ x`, share one matrix.
+- `pow(k)` of `z`, `s`, `sdg`, `t` and `tdg` with an integer k past 2^16 takes k modulo the
+  gate's order.
+- A gate modifier must be followed by a gate name or `gphase`: `inv @ "s" q[0];` is
+  `E_CIRCUIT_SYNTAX`.
+
 ## 0.0.1
 
 The first release of QhubSim-lite, a quantum circuit simulator in pure Python.

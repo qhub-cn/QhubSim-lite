@@ -50,7 +50,8 @@ run together as the rows of one batch. A static noisy circuit (route `batched_tr
 sampled in one of two modes:
 
 - **`average`** (default). `trajectories` trajectories run, 1060 when it is 0, and their summed
-  samples are rescaled to exactly `shots`. 1060 trajectories keep each outcome frequency
+  samples are rescaled to exactly `shots`, rounded from a seeded offset so that each
+  outcome's expected count is exact. 1060 trajectories keep each outcome frequency
   within ±0.05 of its exact value with 99 % confidence (the Hoeffding bound).
 - **`per_trajectory`**. One trajectory per shot, one sample each: the shots are independent
   noisy runs, as in Qiskit Aer. `trajectories` is ignored, and the cost is one circuit run per
@@ -72,7 +73,8 @@ Shot branching starts with one row that carries all the shots. At a mid-circuit 
 or reset each row splits its shots between the two outcomes, and an `if` applies its body to
 the rows whose clbits satisfy the condition. The number of rows at the end is
 `metadata.branches`: a million shots of teleportation are four rows. A measurement that
-nothing later depends on is sampled at the end and creates no branch. A mid-circuit outcome
+nothing later depends on is sampled at the end and creates no branch, and a `reset` of a qubit
+nothing later uses is dropped. A mid-circuit outcome
 of probability at most 1e-6 (single precision) or 1e-12 (double) is treated as impossible, so
 rounding cannot create a branch.
 
@@ -110,8 +112,12 @@ GPU asked for is no error and is recorded as `metadata.requested_device`.
   (teleportation, a repetition code). A non-Pauli gate under an `if` gives every shot its own
   tableau, and the cost then grows with the shots.
 
-The tableau takes about 4N² bits, so memory is no limit; the parser's limit of 4096 qubits
-is. The counts of a seed on the tableau are the same on every backend. They differ from the
+The tableau takes about 4N² bits, so the qubits are limited by the parser (4096), not by
+memory. Many shots of many random bits can still exceed the memory through the counts: about
+300 bytes plus the key's length per distinct outcome. The run is then refused with
+`E_RESOURCE_MEMORY_INFEASIBLE` before any shot.
+
+The counts of a seed on the tableau are the same on every backend. They differ from the
 state-vector counts of that seed, and agree with them in distribution.
 
 ```python

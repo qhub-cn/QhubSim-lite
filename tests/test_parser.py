@@ -9,16 +9,18 @@ from __future__ import annotations
 import logging
 import math
 import re
+import time
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from qhubsim.errors import CircuitError, InternalError
+from qhubsim.errors import CircuitError, InternalError, ResourceError
 from qhubsim.gates import STDGATES, adjoint, controlled, gate_matrix, param_range, power
 from qhubsim.ir import Barrier, Circuit, Condition, Gate, IfElse, Measure, Reset
 from qhubsim.noise import NoiseAnnotation
 from qhubsim.qasm3 import parse
+from qhubsim.qasm3 import parser as parser_mod
 from qhubsim.qasm3.expr import evaluate
 from qhubsim.qasm3.lexer import (
     ANNOTATION,
@@ -160,6 +162,15 @@ def test_lexer_at_after_modifier_is_the_separator():
     assert kinds_texts("@noise.a(1) @noise.b") == [
         (ANNOTATION, "noise.a"), (PUNCT, "("), (NUMBER, "1"), (PUNCT, ")"), (ANNOTATION, "noise.b")]
     assert kinds_texts("@ x") == [(PUNCT, "@"), (IDENT, "x")]
+    assert kinds_texts("pow((1)+(2))@x")[-2:] == [(PUNCT, "@"), (IDENT, "x")]
+    for src in ("rx(1)@x", ")@x", "ctrl(1))@x", "(ctrl)@x", "pow(sin(1)@x"):
+        assert kinds_texts(src)[-1] == (ANNOTATION, "x"), src
+
+
+def test_lexer_is_linear_in_closing_parentheses():
+    start = time.perf_counter()
+    assert len(tokenize(")@" * 20000)) == 40001
+    assert time.perf_counter() - start < 5      # 4e8 steps when each `@` walks back
 
 
 def test_parse_uint_text():
@@ -420,6 +431,8 @@ def test_aliases_ranges_and_sets():
                   (1,)]
     c = qp("qubit[2] q;\nbit[4] c;\nlet lo = c[0:1];\nlo = measure q;\n")
     assert [(m.qubit, m.clbit) for m in c.ops] == [(0, 0), (1, 1)]
+    c = qp("qubit[2] q;\nqubit[1] r;\nbarrier q, r;\nh q;\n")     # a list leaves q as it is
+    assert [op.qubits for op in c.ops] == [(0, 1, 2), (0,), (1,)]
 
 
 @pytest.mark.parametrize("body, code, line, col, match", [
@@ -434,7 +447,8 @@ def test_aliases_ranges_and_sets():
     ("let h = q;", "CIRCUIT_REDECLARED", 4, 5, "gate name"),
     ("let q = q;", "CIRCUIT_REDECLARED", 4, 5, "already a register"),
     ("let a = r;", "CIRCUIT_UNKNOWN_IDENTIFIER", 4, 9, "unknown register 'r'"),
-    ("bit[1] c;\nlet a = q ++ c;", "CIRCUIT_SYNTAX", 5, 14, "mixes qubits and classical bits")])
+    ("bit[1] c;\nlet a = q ++ c;", "CIRCUIT_SYNTAX", 5, 14, "mixes qubits and classical bits"),
+    ("qubit[4000] r;\nlet a = r ++ q ++ r;", "CIRCUIT_REGISTER_SIZE", 5, 19, "more than 4096")])
 def test_index_and_alias_errors(body, code, line, col, match):
     berr("qubit[4] q;\n" + body + "\n", code, line, col, match)
 
@@ -645,7 +659,10 @@ def test_pow_follows_qiskit_gate_power():
     ("ctrl @ foo q[0], q[1];", "CIRCUIT_UNKNOWN_IDENTIFIER", 4, 8, "unknown gate 'foo'"),
     ("pow(2) @ rx(1e308) q[0];", "CIRCUIT_EXPRESSION", 4, 1, "overflows"),
     ("@ x q[0];", "CIRCUIT_SYNTAX", 4, 1, "must follow a gate modifier"),
-    ("inv @ rz q[0];", "CIRCUIT_ARITY", 4, 7, "takes 1 parameter")])
+    ("inv @ rz q[0];", "CIRCUIT_ARITY", 4, 7, "takes 1 parameter"),
+    ('inv @ "s" q[0];', "CIRCUIT_SYNTAX", 4, 7, 'expected a gate name .* found "s"'),
+    ("ctrl @ @x q[0], q[1];", "CIRCUIT_SYNTAX", 4, 8, "found '@x'"),
+    ("gate g a { inv @ \"s\" a; }\ng q[0];", "CIRCUIT_SYNTAX", 4, 18, "expected a gate name")])
 def test_modifier_errors(body, code, line, col, match):
     berr("qubit[2] q;\n" + body + "\n", code, line, col, match)
 
@@ -715,6 +732,27 @@ def test_pow_of_a_huge_integer_keeps_a_gate_of_finite_order_exact():
                 "pow(1000000000000001) @ h q[0];\n").ops
     same(g.matrix, I2)
     same(h.matrix, H)
+    for name in ("z", "s", "sdg", "t", "tdg"):       # orders 2, 4 and 8 divide 10^15
+        g, up, down = qp(f"qubit[1] q;\npow(1000000000000000) @ {name} q[0];\n"
+                         f"pow(1000000000000001) @ {name} q[0];\n"
+                         f"pow(-1000000000000001) @ {name} q[0];\n").ops
+        same(g.matrix, I2)
+        same(up.matrix, gate_matrix(name, []))
+        same(down.matrix, adjoint(gate_matrix(name, [])))
+
+
+def test_repeated_modified_calls_share_one_matrix():
+    a, b, c, d = qp("qubit[4] q;\nctrl(3) @ x q;\nctrl(3) @ x q[3], q[2], q[1], q[0];\n"
+                    "ctrl(3) @ y q;\nnegctrl(3) @ x q;\n").ops
+    assert np.shares_memory(a.matrix, b.matrix)
+    same(a.matrix, controlled(X, 3))
+    same(c.matrix, controlled(gate_matrix("y", []), 3))
+    same(d.matrix, controlled(X, 3, [True] * 3))
+    # a name keeps the gate it names at the call: the built-in, then its redefinition
+    a, b = qp("qubit[3] q;\nctrl @ ecr q[0], q[1], q[2];\ngate ecr a, b { cx a, b; }\n"
+              "ctrl @ ecr q[0], q[1], q[2];\n").ops
+    same(a.matrix, controlled(gate_matrix("ecr", []), 1))
+    same(b.matrix, controlled(gate_matrix("cx", []), 1))
 
 
 def test_one_large_angle_is_a_finite_phase():
@@ -763,6 +801,44 @@ def test_large_expansion_is_composed_not_inlined():
     assert g.name == "g15"
     same(g.matrix, np.eye(2), 1e-9)
     assert len(qp(defs + "qubit[1] q;\ng13 q[0];\n").ops) == 1 << 13
+
+
+def test_nested_bodies_without_gates_count_towards_the_expansion():
+    defs = "gate g0 a { }\n" + "".join(f"gate g{i} a {{ g{i - 1} a; g{i - 1} a; }}\n"
+                                      for i in range(1, 21))
+    (g,) = qp(defs + "qubit[1] q;\ng20 q[0];\n").ops     # 2^20 empty bodies: composed
+    assert g.name == "g20"
+    same(g.matrix, I2)
+    assert qp(defs + "qubit[1] q;\ng3 q[0];\n").ops == ()
+
+
+def test_a_gate_too_large_to_inline_is_walked_once(monkeypatch: pytest.MonkeyPatch):
+    walks: list[str] = []
+    real = parser_mod._Parser.walk_body
+
+    def counting(self, g, *args) -> None:
+        walks.append(g.name)
+        real(self, g, *args)
+
+    monkeypatch.setattr(parser_mod._Parser, "walk_body", counting)
+    monkeypatch.setattr(parser_mod, "MAX_INLINE_EXPANSION", 4)
+    c = qp("gate g a { h a; h a; h a; h a; h a; }\nqubit[8] q;\ng q;\ng q;\n")
+    assert [op.name for op in c.ops] == ["g"] * 16
+    assert walks == ["g", "g"]                      # the inlining that stops, the composition
+
+
+@pytest.mark.parametrize("stmt, col", [
+    ("h q;", 1), ("reset q;", 1), ("c = measure q;", 1), ("if (c[0]) { h q; }", 13),
+    ("two q[0:1];", 1), ("ctrl @ x q[0], q[1:3];", 8)])
+def test_the_operations_of_a_circuit_are_bounded(monkeypatch: pytest.MonkeyPatch, stmt: str,
+                                                 col: int):
+    assert parser_mod.MAX_CIRCUIT_OPS == 1 << 22
+    monkeypatch.setattr(parser_mod, "MAX_CIRCUIT_OPS", 10)
+    head = HDR + "qubit[4] q;\nbit[4] c;\ngate two a { h a; x a; }\n"
+    assert len(parse(head + "h q;\nh q;\nh q[0:1];\n").ops) == 10
+    with pytest.raises(ResourceError) as ei:
+        parse(head + "h q;\nh q;\n" + stmt + "\n")
+    assert ei.value.code == "RESOURCE_LIMIT" and ei.value.loc == f"<string>:8:{col}"
 
 
 def test_gate_expansion_depth_limit():

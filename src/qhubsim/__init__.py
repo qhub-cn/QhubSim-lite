@@ -5,9 +5,9 @@ QhubSim-lite accepts the dialect in ``docs/qasm3.md``, including ``@noise`` anno
 State-vector and density-matrix methods use NumPy on the CPU or CuPy on one GPU.
 Stabilizer methods run on the CPU.
 
-Use ``simulate`` to run circuit text or a file and receive a ``Result``. For repeated
-runs, parse the circuit once with ``qhubsim.qasm3.parse`` and pass it with ``RunOptions``
-to ``qhubsim.engine.run``.
+Use ``simulate`` to run circuit text or a file and receive a ``Result``; a failed run raises
+a ``QhubSimError``. For repeated runs, parse the circuit once with ``qhubsim.qasm3.parse``
+and pass it with ``RunOptions`` to ``qhubsim.engine.run``.
 """
 
 __version__ = "0.0.1"   # a literal: pyproject.toml reads it without importing the package
@@ -27,6 +27,7 @@ if _platform.machine().lower() in ("aarch64", "arm64"):
 
 from qhubsim.api import simulate
 from qhubsim.engine import RunOptions
+from qhubsim.errors import QhubSimError
 from qhubsim.result import Result
 
-__all__ = ["Result", "RunOptions", "__version__", "simulate"]
+__all__ = ["QhubSimError", "Result", "RunOptions", "__version__", "simulate"]

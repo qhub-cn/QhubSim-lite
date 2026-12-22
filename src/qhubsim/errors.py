@@ -98,7 +98,8 @@ CODES: Mapping[str, ErrorCodeInfo] = MappingProxyType({
     "USAGE_MISSING_FLAG": _row("usage", "a required option is missing",
                                "run with --help for the option table"),
     "USAGE_BAD_VALUE": _row("usage", "an option value is out of range or of the wrong type",
-                            "run with --help for each option's range"),
+                            "QhubSim-lite's docs/reference.md lists each option's values, as "
+                            "does `qhubsim --help`"),
     "USAGE_INPUT_NOT_FOUND": _row("usage", "the --input file does not exist or cannot be read",
                                   "check the path"),
     "USAGE_OUTPUT_NOT_WRITABLE": _row("usage", "the --output path cannot be written",

@@ -105,9 +105,9 @@ The value is 1 for ``"numpy"`` and ``"cupy"``: a one-qubit dense block goes thro
 """
 
 MAX_SHOTS = 10_000_000
-"""Maximum shot count of 10,000,000 per run.
+"""Maximum shot count of 10,000,000 per run, and maximum trajectory count.
 
-``check_options`` accepts shot counts from 1 through this value.
+``check_options`` accepts shot counts from 1 and trajectory counts from 0 through this value.
 """
 
 MAX_SEED = (1 << 64) - 1
@@ -248,10 +248,11 @@ def route_memory(route: str, backend: Backend) -> RouteMemory:
     return MEMORY_FACTOR[route]
 
 (_CHANNEL_STREAM, _SAMPLE_STREAM, _TABLEAU_COIN_STREAM, _TABLEAU_FRAME_STREAM,
- _TABLEAU_OUTCOME_STREAM, _TABLEAU_NOISE_STREAM) = range(6)
+ _TABLEAU_OUTCOME_STREAM, _TABLEAU_NOISE_STREAM, _RESCALE_STREAM) = range(7)
 """``SeedSequence`` spawn-key heads of the host streams: on the trajectory route channel
-occurrence c draws from ``(seed, (0, c))`` and the final sampling from ``(seed, (1,))``; on
-the ``stabilizer`` route the coins from ``(seed, (2,))`` and channel occurrence c's Pauli
+occurrence c draws from ``(seed, (0, c))``, the final sampling from ``(seed, (1,))`` and the
+rescale's first carry from ``(seed, (6,))``; on the ``stabilizer`` route the
+coins from ``(seed, (2,))`` and channel occurrence c's Pauli
 frames from the two seeds of ``(seed, (3, c))`` (``_stream_keys``); on the
 ``stabilizer_dynamic`` route the random outcomes from the first seed of ``(seed, (4,))`` and
 channel occurrence c from the two of ``(seed, (5, c))``."""
@@ -279,9 +280,9 @@ class RunOptions:
             on NumPy or 3 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set
             the cap. Density-matrix runs cap the selected width at 4. Stabilizer
             routes ignore it.
-        trajectories: Nonnegative trajectory count for static noisy state-vector
-            runs in ``"average"`` mode. The default, 0, selects 1060. Other routes
-            and ``"per_trajectory"`` mode ignore it.
+        trajectories: Trajectory count, from 0 through ``MAX_SHOTS``, for static noisy
+            state-vector runs in ``"average"`` mode. The default, 0, selects 1060. Other
+            routes and ``"per_trajectory"`` mode ignore it.
         sampling_mode: ``"average"`` (default) samples each trajectory and rescales
             combined counts to ``shots``. ``"per_trajectory"`` uses one trajectory
             per shot. Only static noisy state-vector runs use this option.
@@ -326,14 +327,14 @@ def _shown_int(v: int) -> str:
     return f"{'a negative' if v < 0 else 'an'} integer of {v.bit_length()} bits"
 
 
-def _int_option(value: Any, name: str, lo: int, hi: int | None) -> int:
+def _int_option(value: Any, name: str, lo: int, hi: int) -> int:
     """Check an integer option of ``RunOptions``.
 
     Args:
         value: The field's value.
         name: The field's name, for the message.
         lo: The smallest value allowed.
-        hi: The largest value allowed, or None for no upper bound.
+        hi: The largest value allowed.
 
     Returns:
         ``value`` as a plain Python int.
@@ -348,10 +349,9 @@ def _int_option(value: Any, name: str, lo: int, hi: int | None) -> int:
         v = operator.index(value)
     except TypeError:
         raise UsageError("USAGE_BAD_VALUE", f"{name} must be an integer, got {value!r}") from None
-    if v < lo or (hi is not None and v > hi):
-        rng = f"[{lo}, {hi}]" if hi is not None else f">= {lo}"
-        raise UsageError("USAGE_BAD_VALUE", f"{name} must be {'in ' if hi is not None else ''}"
-                         f"{rng} (got {_shown_int(v)})")
+    if not lo <= v <= hi:
+        raise UsageError("USAGE_BAD_VALUE",
+                         f"{name} must be in [{lo}, {hi}] (got {_shown_int(v)})")
     return int(v)
 
 
@@ -413,7 +413,7 @@ def check_options(options: RunOptions) -> RunOptions:
         seed=_int_option(options.seed, "seed", 0, MAX_SEED),
         precision=_choice_option(options.precision, "precision", PRECISIONS),
         fusion=fusion,
-        trajectories=_int_option(options.trajectories, "trajectories", 0, None),
+        trajectories=_int_option(options.trajectories, "trajectories", 0, MAX_SHOTS),
         sampling_mode=_choice_option(options.sampling_mode, "sampling_mode", SAMPLING_MODES),
         return_statevector=bool(rsv),
         method=METHODS[_choice_option(options.method, "method", METHODS)],
@@ -635,16 +635,25 @@ def _check_memory(backend: Backend, num_qubits: int, rows: int, precision: str,
         hint="use " + ", or ".join(remedies))
 
 
-def _check_tableau_memory(host: Backend, circuit: Circuit, opts: RunOptions) -> None:
-    """Refuse a ``stabilizer`` run whose tableau and buffers do not fit the host's memory.
+_TABLEAU_HINT = ("use fewer shots, fewer measured bits or a circuit with fewer qubits, or free "
+                 "host memory")
+"""The remedies for a tableau run that does not fit the host."""
 
-    The bytes are ``qhubsim.clifford.static_bytes``'s: the tableau and the
-    sampling buffers.
+
+def _check_tableau_memory(host: Backend, circuit: Circuit, opts: RunOptions,
+                          coins: int) -> None:
+    """Refuse a ``stabilizer`` run whose arrays and counts do not fit the host's memory.
+
+    The bytes are ``qhubsim.clifford.static_bytes``'s: the tableau, the sampling buffers and
+    the counts. A noiseless circuit has at most ``2**coins`` outcomes, and its coins are known
+    once its tableau has run; with noise any measured bit may flip. So the check runs twice:
+    before the tableau with no coins, and before the first shot with their number.
 
     Args:
         host: The NumPy backend the route runs on; its free memory is read here.
         circuit: The static Clifford circuit.
         opts: The checked options (``shots``).
+        coins: The circuit's random terminal measurements, 0 while they are not known.
 
     Raises:
         ResourceError: ``RESOURCE_MEMORY_INFEASIBLE`` when the bytes exceed the host's free
@@ -653,15 +662,17 @@ def _check_tableau_memory(host: Backend, circuit: Circuit, opts: RunOptions) -> 
     clbit_map = _terminal_clbit_map(circuit)
     measured = len({q for q in clbit_map if q is not None})
     n = circuit.num_qubits
-    required = static_bytes(n, measured, len(clbit_map), opts.shots, circuit.has_noise)
+    required = static_bytes(n, measured, len(clbit_map), opts.shots, circuit.has_noise,
+                            measured if circuit.has_noise else coins)
     free = int(host.free_memory())
     if required <= free:
         return
     raise ResourceError(
         "RESOURCE_MEMORY_INFEASIBLE",
-        f"a stabilizer tableau of {n} qubits ({2 * n} rows) and its sampling buffers need "
-        f"{_bytes(required)}, but the host has {_bytes(free)} free",
-        hint="use a circuit with fewer qubits, or free host memory")
+        f"a stabilizer tableau of {n} qubits ({2 * n} rows), its sampling buffers and "
+        f"the counts of {opts.shots} shots need {_bytes(required)}, but the host has "
+        f"{_bytes(free)} free",
+        hint=_TABLEAU_HINT)
 
 
 def _check_dynamic_tableau_memory(program: DynamicProgram, circuit: Circuit, shots: int,
@@ -669,7 +680,7 @@ def _check_dynamic_tableau_memory(program: DynamicProgram, circuit: Circuit, sho
     """Refuse a ``stabilizer_dynamic`` run that does not fit the host, before any shot runs.
 
     The bytes are ``qhubsim.clifford_dynamic.dynamic_bytes``'s: the shared
-    tableau and the smallest chunk of shots.
+    tableau, the counts and the smallest chunk of shots.
 
     Args:
         program: The lowered dynamic program.
@@ -689,8 +700,9 @@ def _check_dynamic_tableau_memory(program: DynamicProgram, circuit: Circuit, sho
     raise ResourceError(
         "RESOURCE_MEMORY_INFEASIBLE",
         f"a stabilizer tableau of {n} qubits ({2 * n} rows) per shot, {min(64, shots)} shots "
-        f"at a time{full}, needs {_bytes(required)}, but the host has {_bytes(free)} free",
-        hint="use a circuit with fewer qubits, or free host memory")
+        f"at a time{full}, and the counts of {shots} shots need {_bytes(required)}, but the "
+        f"host has {_bytes(free)} free",
+        hint=_TABLEAU_HINT)
 
 
 def _terminal_clbit_map(circuit: Circuit) -> list[int | None]:
@@ -891,28 +903,30 @@ def _noisy_program(circuit: Circuit, width: int, seed: int) -> list[Block | _Noi
     return program
 
 
-def _rescale_counts(counts: Mapping[str, int], shots: int, drawn: int) -> dict[str, int]:
+def _rescale_counts(counts: Mapping[str, int], shots: int, drawn: int,
+                    carry: int) -> dict[str, int]:
     """Counts summing to ``drawn`` rescaled to sum to exactly ``shots``.
 
     A Bresenham-style renormalisation: walk the keys in ascending order, round each
-    ``count * shots / drawn`` plus the carried remainder half up, carry the new remainder,
+    ``count * shots / drawn`` plus the carried remainder down, carry the new remainder,
     drop the keys that round to 0. Done in integers (remainders kept as numerators over
-    ``drawn``), so the carry is exact and the sum is ``shots`` exactly.
+    ``drawn``), so the carry is exact and the sum is ``shots`` exactly for every first
+    ``carry``. Over a uniform first carry each key's mean is exactly
+    ``count * shots / drawn``: a key expected less than once still appears on some seeds.
+    ``drawn // 2`` rounds half up from an empty remainder.
 
     Args:
         counts: Key -> count, summing to ``drawn``.
         shots: The total to rescale to.
         drawn: The total of ``counts``, at least 1.
+        carry: The first remainder, from 0 to ``drawn - 1``.
 
     Returns:
         Key -> rescaled count, keys in ascending order, summing to ``shots``.
     """
     out: dict[str, int] = {}
-    tail = 0
     for key in sorted(counts):
-        num = counts[key] * shots + tail
-        rounded = (2 * num + drawn) // (2 * drawn)       # floor(num / drawn + 1/2)
-        tail = num - rounded * drawn
+        rounded, carry = divmod(counts[key] * shots + carry, drawn)
         if rounded:
             out[key] = rounded
     return out
@@ -962,8 +976,9 @@ def _run_batched_trajectory(circuit: Circuit, opts: RunOptions, backend: Backend
     (``--sampling-mode average``): T = ``trajectories`` (0 = 1060) rows, each sampled m times
     from its ``|ψ|²`` (``qhubsim.sampling.sample_indices``, one call per row; m =
     ``_averaged_samples_per_trajectory``), and the T x m counts rescaled to exactly ``shots``
-    (``_rescale_counts``). ``per_trajectory``: T = ``shots`` rows, one shot each
-    (``StateBatch.measure`` on the measured qubits, the whole chunk at once), no rescale.
+    (``_rescale_counts``, its first carry drawn from the seed). ``per_trajectory``: T =
+    ``shots`` rows, one shot each (``StateBatch.measure`` on the measured qubits, the whole
+    chunk at once), no rescale.
 
     Randomness does not depend on the chunking: channel occurrence c draws row t's branch
     from position t of its own host stream (``apply_channel`` takes one uniform per
@@ -1036,8 +1051,10 @@ def _run_batched_trajectory(circuit: Circuit, opts: RunOptions, backend: Backend
     if drawn != total * per_row:
         raise invariant(f"batched_trajectory: {drawn} samples drawn, expected {total} "
                         f"trajectories x {per_row}")
-    counts = tally.counts if per_trajectory else _rescale_counts(tally.counts, opts.shots,
-                                                                  drawn)
+    counts = tally.counts
+    if not per_trajectory:
+        carry = int(_host_stream(opts.seed, _RESCALE_STREAM).integers(drawn))
+        counts = _rescale_counts(counts, opts.shots, drawn, carry)
     if sum(counts.values()) != opts.shots:
         raise invariant(f"batched_trajectory: counts sum to {sum(counts.values())}, "
                         f"expected {opts.shots}")
@@ -1110,12 +1127,16 @@ def _run_stabilizer(circuit: Circuit, opts: RunOptions, backend: Backend, width:
     Args:
         circuit: A validated static Clifford circuit with Pauli channels.
         opts: The checked options.
-        backend: Unused: the tableau runs in NumPy on the host.
+        backend: The host (NumPy) backend, whose free memory the guard reads.
         width: Unused: no fusion.
         rows: Unused.
 
     Returns:
         The route's output.
+
+    Raises:
+        ResourceError: ``RESOURCE_MEMORY_INFEASIBLE`` from ``_check_tableau_memory``, once
+            the coins are known.
     """
     t = time.perf_counter()
     program = lower_static(circuit)
@@ -1124,7 +1145,8 @@ def _run_stabilizer(circuit: Circuit, opts: RunOptions, backend: Backend, width:
     t0 = time.perf_counter()
     got = run_static(program, _terminal_clbit_map(circuit), opts.shots,
                      _host_stream(seed, _TABLEAU_COIN_STREAM),
-                     lambda c: _stream_keys(seed, _TABLEAU_FRAME_STREAM, c))
+                     lambda c: _stream_keys(seed, _TABLEAU_FRAME_STREAM, c),
+                     lambda coins: _check_tableau_memory(backend, circuit, opts, coins))
     compute_time = time.perf_counter() - t0
     _log.info("stabilizer: %d qubits, %d Clifford gates, %d channel occurrences, %d coins, "
               "chunks of %d shots", circuit.num_qubits, got.gates, got.channels, got.coins,
@@ -1308,7 +1330,7 @@ def run(circuit: Circuit, options: RunOptions, backend: Backend | str) -> Result
                       requested)
         rows, width = 1, 0
         if route == "stabilizer":
-            _check_tableau_memory(backend, circuit, opts)    # stabilizer_dynamic: its runner
+            _check_tableau_memory(backend, circuit, opts, 0)  # stabilizer_dynamic: its runner
     else:
         if device is not None:
             backend = get_backend(device)

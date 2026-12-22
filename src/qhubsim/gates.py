@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Stdgate matrices and the gate modifiers ``ctrl`` / ``negctrl`` / ``inv`` / ``pow``.
 
-Host side, NumPy complex128; every public function that returns a matrix returns a new
-read-only array (no other handle to it exists, so ``qhubsim.ir.Gate`` keeps it
-without a copy, and nothing can change it later).
+Host side, NumPy complex128; every public function that returns a matrix returns a
+read-only array, which ``qhubsim.ir.Gate`` keeps without a copy. The array is new, except
+that ``gate_matrix`` returns one shared array per parameterless gate.
 
 Conventions:
 
@@ -34,6 +34,7 @@ from __future__ import annotations
 import cmath
 import math
 from collections.abc import Callable, Mapping, Sequence
+from functools import cache
 from types import MappingProxyType
 
 import numpy as np
@@ -346,6 +347,19 @@ _BUILDERS: dict[str, Callable[[list[float]], np.ndarray]] = {
 }  # one entry per STDGATES row (tests/test_gates.py builds every one)
 
 
+@cache
+def _fixed_matrix(name: str) -> np.ndarray:
+    """The matrix of a parameterless stdgate, built once.
+
+    Args:
+        name: The gate name, a ``STDGATES`` key that takes no parameters.
+
+    Returns:
+        The read-only complex128 array every call for ``name`` shares.
+    """
+    return _sealed(_BUILDERS[name]([]))
+
+
 def gate_matrix(name: str, params: Sequence[float]) -> np.ndarray:
     """The matrix of stdgate ``name`` with its evaluated parameters (radians).
 
@@ -355,8 +369,10 @@ def gate_matrix(name: str, params: Sequence[float]) -> np.ndarray:
             ``float``.
 
     Returns:
-        A new read-only ``2^k x 2^k`` complex128 array, ``k = STDGATES[name][1]``; index bit
+        A read-only ``2^k x 2^k`` complex128 array, ``k = STDGATES[name][1]``; index bit
         i is the operand ``qubits[i]`` and a controlled gate's controls are the low bits.
+        A gate without parameters has one array, shared by every call; any other call
+        builds a new one.
 
     Raises:
         CircuitError: ``CIRCUIT_UNKNOWN_IDENTIFIER`` for a name not in ``STDGATES``,
@@ -371,6 +387,8 @@ def gate_matrix(name: str, params: Sequence[float]) -> np.ndarray:
         want = str(lo) if lo == hi else f"{lo} to {hi}"
         raise CircuitError("CIRCUIT_ARITY",
                            f"gate {name!r} takes {want} parameter(s), got {len(params)}")
+    if hi == 0:
+        return _fixed_matrix(name)
     try:
         values = [float(v) for v in params]
     except (TypeError, ValueError):

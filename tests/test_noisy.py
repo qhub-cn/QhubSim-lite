@@ -494,6 +494,7 @@ def _float_rescale(counts: dict[str, int], shots: int, trajectories: int,
 
 
 def test_rescale_is_the_float_pass() -> None:
+    """The first carry ``drawn // 2`` (an empty remainder, rounded half up)."""
     rng = np.random.default_rng(0)
     for _ in range(300):
         t = 1 << int(rng.integers(0, 11))          # a power of two: the float pass is exact
@@ -502,7 +503,7 @@ def test_rescale_is_the_float_pass() -> None:
                                                       replace=False)]
         drawn = rng.multinomial(t * shots, np.full(len(keys), 1 / len(keys)))
         counts = {k: int(c) for k, c in zip(keys, drawn) if c}
-        got = _rescale_counts(counts, shots, t * shots)
+        got = _rescale_counts(counts, shots, t * shots, t * shots // 2)
         assert got == _float_rescale(counts, shots, t, shots)
         assert sum(got.values()) == shots and all(v > 0 for v in got.values())
     for _ in range(300):                             # per_traj != shots (average mode's m)
@@ -515,17 +516,53 @@ def test_rescale_is_the_float_pass() -> None:
                                                       replace=False)]
         drawn = rng.multinomial(t * per_traj, rng.dirichlet(np.ones(len(keys))))
         counts = {k: int(c) for k, c in zip(keys, drawn) if c}
-        got = _rescale_counts(counts, shots, t * per_traj)
+        got = _rescale_counts(counts, shots, t * per_traj, t * per_traj // 2)
         assert got == _float_rescale(counts, shots, t, per_traj)
         assert sum(got.values()) == shots
     for _ in range(300):                             # any divisor: the sum is exact
         t, shots = int(rng.integers(1, 3000)), int(rng.integers(1, 5000))
         drawn = rng.multinomial(t * shots, rng.dirichlet(np.ones(20)))
         counts = {format(i, "05b"): int(c) for i, c in enumerate(drawn) if c}
-        got = _rescale_counts(counts, shots, t * shots)
+        got = _rescale_counts(counts, shots, t * shots, t * shots // 2)
         assert sum(got.values()) == shots
         assert all(abs(got.get(k, 0) - c / t) < 1 for k, c in counts.items())
-    assert _rescale_counts({"a": 1, "b": 1, "c": 1}, 1, 3) == {"b": 1}
+    assert _rescale_counts({"a": 1, "b": 1, "c": 1}, 1, 3, 1) == {"b": 1}
+
+
+@pytest.mark.parametrize("counts, shots", [
+    ({"a": 1, "b": 1, "c": 1}, 1), ({"a": 1, "b": 11}, 5), ({"a": 7, "b": 2, "c": 4}, 6),
+    ({"a": 3, "b": 5}, 8), ({"a": 1}, 1)])
+def test_rescale_has_the_exact_mean_over_its_carries(counts: dict[str, int],
+                                                     shots: int) -> None:
+    """Every first carry gives positive counts that sum to ``shots``, and over all ``drawn``
+    of them (odd and even) each key's total is exactly ``count * shots``."""
+    drawn = sum(counts.values())
+    total = dict.fromkeys(counts, 0)
+    for carry in range(drawn):
+        got = _rescale_counts(counts, shots, drawn, carry)
+        assert sum(got.values()) == shots and all(v > 0 for v in got.values())
+        for key, n in got.items():
+            total[key] += n
+    assert total == {key: n * shots for key, n in counts.items()}
+
+
+def test_the_seed_draws_the_carry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run's first carry comes from its seed: in range, repeated by the same seed and
+    different across seeds."""
+    seen: list[int] = []
+    real = _rescale_counts
+
+    def spy(counts: dict[str, int], shots: int, drawn: int, carry: int) -> dict[str, int]:
+        assert 0 <= carry < drawn
+        seen.append(carry)
+        return real(counts, shots, drawn, carry)
+
+    monkeypatch.setattr(engine_mod, "_rescale_counts", spy)
+    text = ('OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[1] q;\nbit[1] c;\n'
+            "@noise.bit_flip(0.1) t q[0];\nc = measure q;\n")
+    for seed in (1, 1, 2, 3):
+        simulate(text, shots=50, seed=seed, trajectories=20, device="cpu")
+    assert seen[0] == seen[1] and len(set(seen)) > 1
 
 
 # ---------------------------------------------------------------- the rows a channel touches

@@ -78,6 +78,7 @@ from .clifford import (
     block_matrix,
     chain_phase,
     clifford_table,
+    counts_bytes,
     pair_phase,
     pauli_channel,
 )
@@ -92,9 +93,9 @@ STABILIZER_DYNAMIC_CHUNK_BYTES = 1 << 28
 """Byte budget, 256 MiB (``1 << 28``), of a chunk's per-shot arrays on the dynamic tableau.
 
 A chunk takes as many multiples of 64 shots as fit it and the host's free memory beside the
-shared tableau (``chunk_shots``), and never fewer than 64, so a chunk of 64 wide shots (the
-full batch of a large tableau) can exceed it; the resource guard counts those 64
-(``dynamic_bytes``). The counts do not depend on it. Read at run time, so a test can lower
+shared tableau and the counts (``chunk_shots``), and never fewer than 64, so a chunk of 64
+wide shots (the full batch of a large tableau) can exceed it; the resource guard counts those
+64 (``dynamic_bytes``). The counts do not depend on it. Read at run time, so a test can lower
 it."""
 
 _SHARED_XZ = True
@@ -212,16 +213,23 @@ def _words(n: int) -> int:
     return -(-n // 64)
 
 
-def _fixed_bytes(program: DynamicProgram) -> int:
-    """The shared x/z tableau and as much again for a measurement's row products.
+def _fixed_bytes(program: DynamicProgram, num_clbits: int, shots: int) -> int:
+    """The shared x/z tableau, as much again for a measurement's row products, and the counts.
+
+    The coins depend on the outcomes, so the counts are bounded by the clbits measured
+    (``clifford.counts_bytes``).
 
     Args:
         program: The lowered program.
+        num_clbits: The circuit's clbits.
+        shots: The shots requested.
 
     Returns:
         The bytes, independent of the chunk's shots.
     """
-    return 64 * program.num_qubits * _words(program.num_qubits)
+    written = {ins.clbit for ins in program.instrs if isinstance(ins, (_Measure, _Defer))}
+    return (64 * program.num_qubits * _words(program.num_qubits)
+            + counts_bytes(len(written), num_clbits, shots))
 
 
 def _shot_bytes(program: DynamicProgram, num_clbits: int) -> int:
@@ -253,8 +261,8 @@ def _shot_bytes(program: DynamicProgram, num_clbits: int) -> int:
 def dynamic_bytes(program: DynamicProgram, num_clbits: int, shots: int) -> int:
     """What the route needs at least, for the engine's resource guard.
 
-    The shared tableau, as much again for a measurement's row products, and one chunk of
-    the fewest shots it runs, ``min(64, shots)`` (``_shot_bytes``).
+    The shared tableau, its row products and the counts (``_fixed_bytes``), and one chunk
+    of the fewest shots it runs, ``min(64, shots)`` (``_shot_bytes``).
 
     Args:
         program: The lowered program.
@@ -264,15 +272,16 @@ def dynamic_bytes(program: DynamicProgram, num_clbits: int, shots: int) -> int:
     Returns:
         The bytes.
     """
-    return _fixed_bytes(program) + min(64, shots) * _shot_bytes(program, num_clbits)
+    return (_fixed_bytes(program, num_clbits, shots)
+            + min(64, shots) * _shot_bytes(program, num_clbits))
 
 
 def chunk_shots(program: DynamicProgram, num_clbits: int, shots: int, free: int) -> int:
     """Shots per chunk of the dynamic tableau.
 
     A multiple of 64 whose arrays fit both ``STABILIZER_DYNAMIC_CHUNK_BYTES`` and the
-    free memory left beside the shared tableau; at least 64, at most ``shots`` rounded up to
-    64.
+    free memory left beside the shared tableau and the counts; at least 64, at most
+    ``shots`` rounded up to 64.
 
     Args:
         program: The lowered program.
@@ -283,7 +292,7 @@ def chunk_shots(program: DynamicProgram, num_clbits: int, shots: int, free: int)
     Returns:
         The chunk's shots.
     """
-    budget = min(STABILIZER_DYNAMIC_CHUNK_BYTES, free - _fixed_bytes(program))
+    budget = min(STABILIZER_DYNAMIC_CHUNK_BYTES, free - _fixed_bytes(program, num_clbits, shots))
     fit = int(budget // _shot_bytes(program, num_clbits)) // 64 * 64
     return max(64, min(fit, -(-shots // 64) * 64))
 

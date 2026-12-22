@@ -110,6 +110,10 @@ def test_capabilities_lists_what_the_package_has() -> None:
     assert len(caps["noise_channels"]) == 9
     assert {"statevector", "density_matrix", "stabilizer", "auto"} == set(caps["methods"])
     assert caps["examples"] == EXAMPLES
+    most = caps["limits"]["max_trajectories"]
+    refused = simulate(EXAMPLES["noisy_bell"], trajectories=most + 1, method="statevector")
+    assert refused["error"]["code"] == "E_USAGE_BAD_VALUE" and str(most) in \
+        refused["error"]["reason"]
     most = caps["limits"]["max_qubits"]
     tail = "bit c;\nc = measure q[0];\n"
     assert check_circuit(f"qubit[{most}] q;\n{tail}")["status"] == "ok"

@@ -14,7 +14,7 @@ The options of a run, its result, reproducibility and the error codes.
 | `method` | `--method M` | `auto` | `statevector`; `density_matrix` (or `dm`): static circuits, 4^N amplitudes; `stabilizer`: Clifford gates and Pauli channels only, on the CPU; `auto`: `stabilizer` where it applies, else `statevector`. |
 | `precision` | `--precision P` | `single` | `single` (complex64), `double` (complex128). |
 | `fusion` | `--fusion K` | auto (`None`): 6 on NumPy, 3 on CuPy | `0` or `1`: no fusion; 2 to 10: the widest fused block, in qubits. `density_matrix` fuses to at most 4; the stabilizer routes do not fuse. |
-| `trajectories` | `--trajectories N` | `0`: auto, 1060 | 0 or more. Used by `batched_trajectory` in `average` mode only. |
+| `trajectories` | `--trajectories N` | `0`: auto, 1060 | 0 to 10 000 000. Used by `batched_trajectory` in `average` mode only. |
 | `sampling_mode` | `--sampling-mode M` | `average` | `average`, `per_trajectory`. Used by `batched_trajectory` only. |
 | `return_statevector` | | `False` | `True`, `False` ([The state vector](#the-state-vector)). |
 
@@ -185,7 +185,7 @@ A noisy or dynamic circuit has no single final state, so the request raises
 
 ## Errors and exit codes
 
-Every error a user can cause is a `qhubsim.errors.QhubSimError` with the fields `code` (a stable
+Every error a user can cause is a `qhubsim.QhubSimError` with the fields `code` (a stable
 name, printed with the prefix `E_`), `reason`, `hint` and `loc` (`file:line:column`, with
 `<string>` as the file for a circuit given as text, or `None`). Each family is a subclass with a
 fixed exit code. `qhubsim.errors.CODES` maps every code to its family and title.
@@ -197,7 +197,7 @@ fixed exit code. `qhubsim.errors.CODES` maps every code to its family and title.
 | `E_USAGE_MISSING_FLAG` | A flag without its value, or no `--input` or `--output`. |
 | `E_USAGE_BAD_VALUE` | An option value, or `QHUBSIM_NUM_THREADS`, out of range or of the wrong type. |
 | `E_USAGE_INPUT_NOT_FOUND` | The `--input` file does not exist or cannot be read. |
-| `E_USAGE_OUTPUT_NOT_WRITABLE` | `--output` is the `--input` file, a directory, a file you may not write, or in a directory that does not exist. Checked before the run; the path is not touched. |
+| `E_USAGE_OUTPUT_NOT_WRITABLE` | `--output` is empty, the `--input` file, a directory, a file you may not write, or in a directory that does not exist. Checked before the run; the path is not touched. |
 | **engine** | **`EngineError`, exit 5** |
 | `E_ENGINE_NOT_BUILT` | No usable GPU for `device="gpu"`. |
 | `E_ENGINE_FEATURE_UNSUPPORTED` | The method cannot run the request: a state vector that does not exist, `density_matrix` on a dynamic circuit, `stabilizer` on a gate that is not Clifford or a channel that is not Pauli. |
@@ -222,7 +222,7 @@ fixed exit code. `qhubsim.errors.CODES` maps every code to its family and title.
 | `E_CIRCUIT_NOISE` | A `@noise` annotation is invalid. |
 | `E_CIRCUIT_EMPTY` | The circuit has no qubits, no bits or no measurement. |
 | **resource** | **`ResourceError`, exit 8** |
-| `E_RESOURCE_MEMORY_INFEASIBLE` | The state does not fit the memory available. |
+| `E_RESOURCE_MEMORY_INFEASIBLE` | The state, or a tableau run with its counts, does not fit the memory available. |
 | `E_RESOURCE_ALLOC_FAILED` | A memory allocation failed. |
 | `E_RESOURCE_LIMIT` | A size limit of the implementation was exceeded. |
 | `E_RESOURCE_IO_FAILED` | Writing a file failed after it was opened. |
@@ -234,6 +234,8 @@ error record, so an earlier run's counts never stay behind. The result is writte
 temporary file and renamed over `--output`, so the file is complete or absent, and a stopped
 run leaves none. Where the directory allows no new file, an existing writable `--output` is
 emptied before the run and written in place; a stopped run then leaves it empty.
+`/dev/stdout`, `/dev/stderr`, `/dev/fd/N` and `/proc/self/fd/N` are written through the open
+descriptor: `--output /dev/stdout >> all.json` appends one result per run.
 
 ### An example
 

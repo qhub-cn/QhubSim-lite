@@ -27,7 +27,9 @@ measuring in place) is *terminal* (``_Defer``): it only records which qubit the 
 and the qubit is read when the row reaches the end, from one joint sample of its final
 state (one ``sample_indices`` call per row of several shots, one ``StateBatch.measure`` for
 all the rows of one shot). A GHZ or random state measured at the end therefore stays one
-row. A later write of the same clbit overrides the record, as the last write wins.
+row. A later write of the same clbit overrides the record, as the last write wins. A reset
+of a qubit that no later instruction touches is dropped, so ``c = measure q; reset q;`` at the
+end also stays one row.
 
 The rows' classical side lives on the host: ``shots`` (int64), the clbits (a rows x
 num_clbits uint8 matrix, so a condition compares registers of any width bit by bit), the
@@ -235,10 +237,10 @@ class _Branch(NamedTuple):
 
 
 class _Jump(NamedTuple):
-    """Every row goes to ``target``: the jump over an else body.
+    """Every row goes to ``target``: the jump over an else body, or a dropped reset's no-op.
 
     Attributes:
-        target: The program position after the else body.
+        target: The program position after the else body (or after the dropped reset).
     """
 
     target: int
@@ -270,8 +272,10 @@ def _lower(circuit: Circuit, width: int) -> _Program:
     a multi-qubit measure's noise) followed by its channels in stacked order; a measure's
     channels stand before it, applied before the readout; barriers go. An ``if`` with an empty
     else body has no ``_Jump``; one with both bodies empty leaves nothing. A backward scan then
-    finds the terminal measurements, which become ``_Defer``; the other measurements and the
-    resets are numbered by their history column.
+    finds the terminal measurements, which become ``_Defer``, and the resets of a qubit
+    nothing later uses, which change no outcome and become a ``_Jump`` to the next position
+    (the slot stays, so every target does). The other measurements and resets are numbered by
+    their history column.
 
     Args:
         circuit: A validated dynamic circuit.
@@ -365,7 +369,8 @@ def _lower(circuit: Circuit, width: int) -> _Program:
             terminal[pc] = ins.qubit not in used and ins.clbit not in read
             used.add(ins.qubit)
         elif isinstance(ins, _Reset):
-            used.add(ins.qubit)
+            if ins.qubit not in used:
+                instrs[pc] = _Jump(pc + 1)
         elif isinstance(ins, _Apply):
             used.update(ins.block.qubits)
         elif isinstance(ins, _Noise):

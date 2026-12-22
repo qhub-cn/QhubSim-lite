@@ -228,6 +228,51 @@ def test_unwritable_output_exits_2(tmp_path: Path) -> None:
     assert not out.exists()
 
 
+def test_an_empty_output_is_refused_before_the_run(monkeypatch: pytest.MonkeyPatch,
+                                                   capsys: pytest.CaptureFixture) -> None:
+    calls = _not_run(monkeypatch)
+    assert cli_mod.main(["--input", str(FIXTURES / "bell3.qasm"), "--output", ""]) == 2
+    assert "E_USAGE_OUTPUT_NOT_WRITABLE" in capsys.readouterr().err and calls == []
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/fd"), reason="needs /dev/fd")
+@pytest.mark.parametrize("name, stream", [("/dev/stdout", "stdout"), ("/dev/fd/1", "stdout"),
+                                          ("/proc/self/fd/1", "stdout"),
+                                          ("/dev/stderr", "stderr")])
+def test_an_open_descriptor_is_appended_to(tmp_path: Path, name: str, stream: str) -> None:
+    """A standard stream redirected to a file: each run, a failed one included, adds its record
+    after what the file holds, and the file is never removed or replaced."""
+    bad = tmp_path / "bad.qasm"
+    bad.write_text("OPENQASM 3.0;\nqubit q;\nfoo q;\n", encoding="utf-8")
+    log = tmp_path / "all.json"
+    log.write_text("earlier\n", encoding="utf-8")
+    inode = log.stat().st_ino
+    streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    for source, code in ((FIXTURES / "bell3.qasm", 0), (bad, 7)):
+        with open(log, "a", encoding="utf-8") as f:
+            proc = subprocess.run([sys.executable, "-m", "qhubsim", "--input", str(source),
+                                   "--output", name, "--device", "cpu"], cwd=tmp_path,
+                                  timeout=600, **{**streams, stream: f})
+        assert proc.returncode == code
+    text = log.read_text(encoding="utf-8")
+    assert text.startswith("earlier\n") and log.stat().st_ino == inode
+    assert (text.count('"status": "ok"'), text.count('"status": "error"')) == (1, 1)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["all.json", "bad.qasm"]
+
+
+def test_a_descriptor_not_open_for_writing_is_refused(tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch,
+                                                      capsys: pytest.CaptureFixture) -> None:
+    calls = _not_run(monkeypatch)
+    kept = tmp_path / "kept.txt"
+    kept.write_text("kept", encoding="utf-8")
+    with open(kept, encoding="utf-8") as f:
+        name = f"/dev/fd/{f.fileno()}"
+        assert cli_mod.main(["--input", str(FIXTURES / "bell3.qasm"), "--output", name]) == 2
+    assert "E_USAGE_OUTPUT_NOT_WRITABLE" in capsys.readouterr().err and calls == []
+    assert kept.read_text(encoding="utf-8") == "kept"
+
+
 needs_permissions = pytest.mark.skipif(
     hasattr(os, "geteuid") and os.geteuid() == 0,
     reason="root writes through file and directory permissions")

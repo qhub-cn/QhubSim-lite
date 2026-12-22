@@ -421,6 +421,41 @@ c[1] = measure q[3];
     assert prog.columns == 4 and prog.deferred == (1, 3)
 
 
+def test_a_reset_nothing_later_uses_is_dropped(backend: Backend) -> None:
+    """``c = measure q; reset q;`` at the end: the measurements stay terminal, the run one row,
+    and the counts those of the circuit without the reset."""
+    body = HEAD + "qubit[6] q;\nbit[6] c;\nh q;\nt q;\nc = measure q;\n"
+    prog = _lower(parse(body + "reset q;\nreset q[0];\n"), 0)
+    assert prog.columns == 0 and prog.deferred == tuple(range(6))
+    assert not any(isinstance(i, (_Measure, _Reset)) for i in prog.instrs)
+    res = run_dyn(body + "reset q;\n", backend, seed=3)
+    assert res.metadata["branches"] == 1
+    check_fit(res.counts, {format(i, "06b"): 1 / 64 for i in range(64)})
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_dropped_reset_keeps_the_jump_targets(backend: Backend, route: str) -> None:
+    """Resets in both bodies of an ``if``: those of q[1], never used again, are dropped, the
+    one of q[2] stays because q[2] is measured after it, and both bodies still end at the
+    instruction after the ``if``. A channel after a reset uses its qubit, so that one stays."""
+    noise = "@noise.phase_flip(0.2) id q[3];\n" if route != "shot_branching" else ""
+    text = HEAD + f"""qubit[4] q;
+bit[4] c;
+x q[0];
+x q[1];
+x q[2];
+c[0] = measure q[0];
+c[1] = measure q[1];
+if (c[0]) {{ reset q[1]; reset q[2]; x q[3]; }} else {{ x q[2]; reset q[1]; }}
+c[2] = measure q[2];
+c[3] = measure q[3];
+reset q[3];
+{noise}"""
+    resets = [i.qubit for i in _lower(parse(text), 0).instrs if isinstance(i, _Reset)]
+    assert resets == ([2] if route == "shot_branching" else [2, 3])
+    assert run_dyn(text, backend, route, seed=5, shots=200).counts == {"1011": 200}
+
+
 # ---------------------------------------------------------------- whole distributions
 
 def _random_dynamic(seed: int, noisy: bool) -> str:
@@ -684,9 +719,9 @@ measure q[2] -> c[0];
 
 
 ONE_SHOT_READS = HEAD + "qubit[10] q;\nbit[8] m;\nbit[2] c;\n" + "".join(
-    f"h q[{i}];\nm[{i}] = measure q[{i}];\nreset q[{i}];\n" for i in range(8)) + \
+    f"h q[{i}];\nm[{i}] = measure q[{i}];\nreset q[{i}];\nx q[{i}];\n" for i in range(8)) + \
     "h q[8];\ncx q[8], q[9];\nc[0] = measure q[8];\nc[1] = measure q[9];\n"
-"""Eight mid-circuit measurements of a fresh ``h`` (each reused by its reset): 256 equally
+"""Eight mid-circuit measurements of a fresh ``h`` (each qubit reset and reused): 256 equally
 likely outcome histories, so 300 shots leave final rows of one shot and of several; then a
 Bell pair read at the end (deferred reads on every row)."""
 
@@ -804,7 +839,7 @@ def _rare_rounds(noisy: bool) -> str:
     rounds = "".join(f"ry({theta!r}) q[0];\nc[{r}] = measure q[0];\nreset q[0];\n"
                      for r in range(RARE_ROUNDS))
     flip = "@noise.phase_flip(0.3) id q[0];\n" if noisy else ""
-    return HEAD + f"qubit[1] q;\nbit[{RARE_ROUNDS}] c;\n{flip}{rounds}"
+    return HEAD + f"qubit[1] q;\nbit[{RARE_ROUNDS}] c;\n{flip}{rounds}x q[0];\n"
 
 
 def _poisson_interval(lam: float, tail: float) -> tuple[int, int]:

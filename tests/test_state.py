@@ -1227,6 +1227,15 @@ def test_kernels_hold_at_most_two_states_beside_a_spare(backend, monkeypatch, tr
         f"{name}: {m['extra'] / state_bytes:.3f} states beside the state and the spare"
 
 
+def test_outcome_weights_gives_up_the_spare(backend):
+    """The weights' temporaries never stand beside the spare array of a dense block."""
+    sb = StateBatch(backend, 6, rows=2)
+    sb.apply_dense(random_unitary(32, np.random.default_rng(80)), [4, 0, 2, 1, 3])
+    assert (sb._scratch is not None) == (backend.name == "numpy")
+    sb.outcome_weights(1)
+    assert sb._scratch is None
+
+
 def test_arguments_that_are_not_integers_are_typed_errors(backend, precision):
     with pytest.raises(InternalError, match="num_qubits 2.5 is not an integer"):
         StateBatch(backend, 2.5, precision=precision)

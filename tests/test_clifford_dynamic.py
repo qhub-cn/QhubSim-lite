@@ -407,6 +407,25 @@ def test_reset_reads_zero(prep: str) -> None:
     assert run_stab(text, seed=9, shots=1000).counts == {"0": 1000}
 
 
+def test_a_reset_nothing_later_uses_is_dropped() -> None:
+    """A trailing reset, one in an ``if`` body included, leaves no column, and the chunk stays
+    on the shared tableau; a reset followed by a channel or a measure stays."""
+    from qhubsim import clifford_dynamic as cd
+
+    text = HEAD + ("qubit[3] q;\nbit[3] c;\nh q[0];\ncx q[0], q[1];\nc[0] = measure q[0];\n"
+                   "c[1] = measure q[1];\nif (c[2]) { reset q[1]; } else { reset q[0]; x q[2]; }\n"
+                   "c[2] = measure q[2];\n")
+    program = cd.lower_dynamic(parse(text + "reset q;\n"))
+    assert program.columns == 0 and not program.may_split
+    res = run_stab(text + "reset q;\n", seed=6)
+    assert set(res.counts) == {"100", "111"} and near(res.counts["111"] / SHOTS, 0.5, SHOTS)
+    noisy = HEAD + ("qubit[1] q;\nbit[2] c;\nx q[0];\nc[0] = measure q[0];\nreset q[0];\n"
+                    "@noise.bit_flip(1.0) id q[0];\n")
+    assert cd.lower_dynamic(parse(noisy)).columns == 2
+    assert run_stab(noisy, shots=64).counts == {"01": 64}
+    assert run_stab(noisy + "c[1] = measure q[0];\n", shots=64).counts == {"11": 64}
+
+
 def test_nested_if_else() -> None:
     res = check_all(NESTED, seed=10)
     assert set(res.counts) == set(NESTED_P)
@@ -899,6 +918,7 @@ def test_the_guard(monkeypatch: pytest.MonkeyPatch) -> None:
         circuit = parse(text)
         program = cd.lower_dynamic(circuit)
         need = cd.dynamic_bytes(program, circuit.num_clbits, 1000)
+        assert need > min(1000, 1 << circuit.num_clbits) * circuit.num_clbits      # the counts
         assert need > cd.dynamic_bytes(program, circuit.num_clbits, 10)    # chunks of 10
         spy = Spy(monkeypatch)
         monkeypatch.setattr(Backend, "free_memory", lambda self, need=need: need - 1)
@@ -907,6 +927,7 @@ def test_the_guard(monkeypatch: pytest.MonkeyPatch) -> None:
         err = exc.value
         assert err.code == "RESOURCE_MEMORY_INFEASIBLE" and f"{need:,} bytes" in err.reason
         assert f"stabilizer tableau of {circuit.num_qubits} qubits" in err.reason
+        assert "fewer shots, fewer measured bits" in err.hint
         assert spy.runs == []
         monkeypatch.setattr(Backend, "free_memory", lambda self, need=need: need)
         assert sum(run_stab(text, shots=1000).counts.values()) == 1000

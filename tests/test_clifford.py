@@ -1090,7 +1090,9 @@ def test_the_guard_counts_the_tableau(monkeypatch: pytest.MonkeyPatch) -> None:
     n = 50
     text = qasm(n, "h q[0];\n" + "".join(f"cx q[0], q[{q}];\n" for q in range(1, n))
                 + "c = measure q;\n")
-    need = clifford.static_bytes(n, n, n, 100, False)
+    need = clifford.static_bytes(n, n, n, 100, False, 0)
+    whole = clifford.static_bytes(n, n, n, 100, False, 1)       # a GHZ state has one coin
+    assert whole == need + clifford.counts_bytes(0, n, 100)
     assert need >= tableau_bytes(n, n)
     made = []
     real = clifford.Tableau
@@ -1107,9 +1109,28 @@ def test_the_guard_counts_the_tableau(monkeypatch: pytest.MonkeyPatch) -> None:
     assert err.code == "RESOURCE_MEMORY_INFEASIBLE"
     assert f"stabilizer tableau of {n} qubits" in err.reason and f"{need:,} bytes" in err.reason
     assert made == []
-    monkeypatch.setattr(Backend, "free_memory", lambda self: need)
+    monkeypatch.setattr(Backend, "free_memory", lambda self: whole)
     assert sum(simulate(text, shots=100, device="cpu").counts.values()) == 100
     assert made == [(n, n)]
+
+
+def test_the_guard_counts_the_outcomes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The counts: each distinct outcome a packed key and a string. With 100 MB free, 10^6
+    shots of 60 random bits are refused, by the coins once the tableau has run or, with noise,
+    by the measured bits before it; 60 bits of a GHZ state, two outcomes, are not."""
+    n, shots = 60, 1_000_000
+    assert clifford.counts_bytes(n, n, shots) > shots * (n + n // 8)
+    assert clifford.counts_bytes(1, n, shots) == clifford.counts_bytes(n, n, 2) < 1000
+    monkeypatch.setattr(Backend, "free_memory", lambda self: 100_000_000)
+    ghz = "h q[0];\n" + "".join(f"cx q[0], q[{q}];\n" for q in range(1, n))
+    for body in ("h q;\n", ghz + "@noise.bit_flip(0.1) id q[0];\n"):
+        with pytest.raises(ResourceError) as exc:
+            simulate(qasm(n, body + "c = measure q;\n"), shots=shots, device="cpu")
+        assert exc.value.code == "RESOURCE_MEMORY_INFEASIBLE"
+        assert "fewer shots, fewer measured bits" in exc.value.hint
+    options = RunOptions(shots=shots)
+    engine_mod._check_tableau_memory(backend_mod.get_backend("cpu"),
+                                     parse(qasm(n, ghz + "c = measure q;\n")), options, 1)
 
 
 def dense_coin_circuit(half: int, seed: int) -> str:
@@ -1132,7 +1153,7 @@ def test_the_guard_counts_the_coin_matrix(monkeypatch: pytest.MonkeyPatch,
     plain XOR loop and peaks within its output plus one block."""
     n, shots = 240, 4096
     text = dense_coin_circuit(n // 2, 31)
-    need = clifford.static_bytes(n, n, n, shots, False)
+    need = clifford.static_bytes(n, n, n, shots, False, n // 2)
     chunk = clifford.chunk_shots(n, n, n, shots, False)
     forms_bytes = n * 8 * 4 + 8 * n
     assert need >= tableau_bytes(n, n) + 3 * forms_bytes + clifford._coin_block_bytes(

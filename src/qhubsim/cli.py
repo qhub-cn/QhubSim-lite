@@ -10,10 +10,12 @@ a temporary file is made next to it (an unwritable path fails there, before any 
 existing ``--output`` is removed; the result is written to the temporary file and renamed over
 the path, so the file is complete or absent, never partial and never an earlier run's. A
 symbolic link is written through to its target. Refused before the run, with
-``E_USAGE_OUTPUT_NOT_WRITABLE`` and the file left as it is: the ``--input`` file itself (also
-through a link), a file without write permission, a directory, a path whose directory does
-not exist. A writable file in a directory where no new file can be made is truncated before
-the run and written in place. On failure (``docs/reference.md``, "Errors and exit codes"):
+``E_USAGE_OUTPUT_NOT_WRITABLE`` and the file left as it is: an empty path, the ``--input``
+file itself (also through a link), a file without write permission, a directory, a path whose
+directory does not exist. A writable file in a directory where no new file can be made is
+truncated before the run and written in place. ``/dev/stdout``, ``/dev/stderr``, ``/dev/fd/N`` and
+``/proc/self/fd/N`` are written through the open descriptor, whose earlier output stays. On
+failure (``docs/reference.md``, "Errors and exit codes"):
 
 * the error block goes to stderr::
 
@@ -208,7 +210,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--trajectories", type=_integer("--trajectories"), default=d.trajectories,
                    metavar="N",
                    help="noise trajectories for noisy static circuits on the state-vector "
-                        "routes, 0 = auto; a noiseless circuit, the density matrix and the "
+                        f"routes, in [0, {MAX_SHOTS}], 0 = auto; a noiseless "
+                        "circuit, the density matrix and the "
                         f"tableau ignore it (default: {d.trajectories})")
     p.add_argument("--sampling-mode", dest="sampling_mode", default=d.sampling_mode,
                    metavar="M",
@@ -294,6 +297,9 @@ def _why(exc: OSError | ValueError) -> str:
     return (exc.strerror if isinstance(exc, OSError) else None) or str(exc)
 
 
+_DESCRIPTOR = re.compile(r"/dev/(?:stdout|stderr)|/(?:dev|proc/self)/fd/([0-9]{1,9})")
+"""An ``--output`` that names a descriptor this process already holds."""
+
 _TMP_PREFIX = ".qhubsim-"
 """The name prefix of ``_Output``'s temporary file.
 
@@ -305,8 +311,8 @@ is renamed over the target.
 class _Output:
     """``--output``, written whole or not at all.
 
-    ``prepare`` runs before the simulation. It refuses, touching nothing, a path that is
-    the ``--input`` file (through links too), a directory, an existing file without write
+    ``prepare`` runs before the simulation. It refuses, touching nothing, an empty path, one
+    that is the ``--input`` file (through links too), a directory, an existing file without write
     permission, and a path whose directory does not exist. Otherwise it creates the temporary
     file the result will go to, in the target's directory (so an unwritable path fails before
     any work), and removes an existing ``--output``, so an interrupted run never leaves an
@@ -314,9 +320,11 @@ class _Output:
     renames it over the target; ``discard`` removes the temporary file.
 
     The target is the path with its symbolic links resolved, so a linked ``--output`` is
-    written through to the file it names and the link stays. Two cases are written in place
-    instead (``direct``): a path that exists and is not a regular file (``/dev/stdout``, a
-    FIFO), and a writable regular file in a directory where no temporary file can be made,
+    written through to the file it names and the link stays. Three cases are written in place
+    instead (``direct``): an open descriptor (``_DESCRIPTOR``: ``/dev/stdout``,
+    ``/dev/fd/N``), written through a duplicate at its current position, so the file a shell
+    redirected it to keeps its earlier content; a path that exists and is not a regular file
+    (a FIFO); and a writable regular file in a directory where no temporary file can be made,
     which ``prepare`` truncates (so no earlier counts survive a failed run) and
     ``commit`` rewrites. ``discard`` tries to remove that truncated file; a directory
     that takes no new file normally refuses that too, and then the empty file stays: an
@@ -333,6 +341,7 @@ class _Output:
         target: The file written: ``path`` with its symbolic links resolved, or ``path``
             itself for an existing path that is not a regular file (and before
             ``prepare``).
+        fd: The open descriptor ``path`` names, or None (and before ``prepare``).
         tmp: The temporary file the result goes to, or None when there is none.
         direct: Whether the result is written to ``target`` in place, with no temporary
             file.
@@ -344,6 +353,7 @@ class _Output:
         self.path = path
         self.input_path = input_path
         self.target = path
+        self.fd: int | None = None
         self.tmp: str | None = None
         self.direct = False
         self.truncated = False                          # a regular file emptied, in place
@@ -356,17 +366,30 @@ class _Output:
 
         Raises:
             UsageError: ``USAGE_OUTPUT_NOT_WRITABLE`` if the path cannot be written: it is
-                the ``--input`` file, a directory, a file without write permission, a path
-                that cannot be examined, a new path in a directory that does not exist or
+                empty, the ``--input`` file, a descriptor not open for writing, a
+                directory, a file without write permission, a path that
+                cannot be examined, a new path in a directory that does not exist or
                 takes no new file, or an existing file that can be neither removed nor
                 emptied.
         """
         path = self.path
+        if not path:
+            raise UsageError("USAGE_OUTPUT_NOT_WRITABLE", "cannot write --output '': the path "
+                             "is empty")
         if _same_file(path, self.input_path):
             raise UsageError("USAGE_OUTPUT_NOT_WRITABLE",
                              f"cannot write --output '{path}': it is the --input file",
                              hint="give --output another file name; writing the result there "
                                   "would replace the circuit")
+        named = _DESCRIPTOR.fullmatch(path)
+        if named:
+            self.fd = int(named[1]) if named[1] else 1 if path == "/dev/stdout" else 2
+            try:
+                os.write(self.fd, b"")                  # fails unless open for writing
+            except OSError as exc:
+                raise self._unwritable(exc) from None
+            self.direct = True
+            return
         try:
             st = os.stat(path)                          # follows a symbolic link
         except FileNotFoundError:
@@ -432,7 +455,9 @@ class _Output:
             if not self.direct and self.tmp is None:     # a failed commit removed it
                 self._make_tmp()
             target = self.target if self.direct else cast(str, self.tmp)   # made above
-            with open(target, "w", encoding="utf-8") as f:
+            # open() neither truncates nor rewinds a descriptor it is given
+            with open(target if self.fd is None else os.dup(self.fd), "w",
+                      encoding="utf-8") as f:
                 f.write(text)
             self.truncated = False                      # written: no longer to remove
             if not self.direct:

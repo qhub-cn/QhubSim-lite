@@ -915,6 +915,7 @@ class StateBatch:
             InternalError: ``qubit`` is not a qubit of the batch (``INTERNAL_INVARIANT``).
         """
         q = self._qubits([qubit], "outcome_weights")[0]
+        self._scratch = None
         b = self._pos[q]
         view, axis = self._split([b])
         return self._branch_weights(view, axis, b)

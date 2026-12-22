@@ -84,7 +84,8 @@ the table, such as `rzz` or `iswap`, must be defined with `gate`.
   built-in name (`ctrl @ s`, `ctrl @ t`) takes the principal power at each `pow` of a chain:
   `pow(a) @ pow(b) @ ctrl @ s` scales the inner phase b·π/2 reduced to (−π, π].
 - An integer exponent past 2^16 is taken modulo the gate's order when that order is at most
-  24 (`pow(10**15) @ h` is I). An integer past 2^53 is read as a float and loses its low bits.
+  24 (`pow(10**15) @ h` is I); a scaled angle (`rx`, `ry`, `rz`, `p`, `cp`) is not reduced.
+  An integer past 2^53 is read as a float and loses its low bits.
 
 ## Custom gates
 
@@ -123,8 +124,10 @@ definition of `u`, is a custom gate. Any other built-in name, and `U`, cannot be
   size pairs them element by element, and a single qubit among registers is repeated. One
   register given to a k-qubit gate is cut into k consecutive parts and zipped: `cx q;` on
   `qubit[4] q` is `cx q[0], q[2]; cx q[1], q[3];`.
-- At most 4096 qubits and 4096 clbits in all (`E_CIRCUIT_REGISTER_SIZE`); on the state
-  vector, memory sets the limit far lower.
+- At most 4096 qubits and 4096 clbits in all, and 4096 elements in an alias
+  (`E_CIRCUIT_REGISTER_SIZE`); on the state vector, memory sets the limit far lower.
+- Broadcast and inlined custom gates may expand a circuit to at most 2^22 operations
+  (`E_RESOURCE_LIMIT`, exit 8).
 
 ## Expressions
 

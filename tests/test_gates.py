@@ -111,11 +111,12 @@ def test_cu_four_params_unitary() -> None:
     assert_unitary(m)
 
 
-def test_builders_return_fresh_read_only_arrays() -> None:
-    """Each call builds a new array and seals it: nothing can write it, so ir.Gate keeps it
-    without a copy (ir.frozen_matrix)."""
-    a, b = gate_matrix("h", []), gate_matrix("h", [])
-    assert a is not b and not np.shares_memory(a, b)
+def test_builders_return_read_only_arrays() -> None:
+    """Every matrix is sealed, so ir.Gate keeps it without a copy (ir.frozen_matrix); a
+    parameterless gate has one array, a parameterised one a new array per call."""
+    a = gate_matrix("h", [])
+    assert gate_matrix("h", ()) is a
+    assert not np.shares_memory(gate_matrix("rx", [1]), gate_matrix("rx", [1]))
     close(a, H)
     for m in (a, controlled(X, 1), controlled(X, 0), adjoint(T), adjoint(np.array([[1j]])),
               power(X, 0.5), power(X, 3), power(X, 0), power(X, -1), gate_matrix("cu", [1, 2, 3])):

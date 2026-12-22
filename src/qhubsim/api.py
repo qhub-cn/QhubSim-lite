@@ -73,7 +73,9 @@ def read_source(source: Source) -> tuple[str, str | None]:
         path = source
     else:
         raise UsageError("USAGE_BAD_VALUE", f"source must be OpenQASM 3 text (str) or a file "
-                         f"path, got {type(source).__name__}")
+                         f"path, got {type(source).__name__}",
+                         hint="pass the circuit as OpenQASM 3 text; for a Qiskit circuit, "
+                              "qiskit.qasm3.dumps(circuit)")
     try:
         with open(path, "rb") as f:
             data = f.read()
@@ -129,8 +131,8 @@ def simulate(source: Source, *, shots: int = 1024, seed: int = 0, device: str = 
         fusion: Maximum fused block width in qubits. ``None`` (default) selects 6 on
             NumPy or 3 on CuPy. Values 0 and 1 disable fusion; 2 through 10 set the cap.
             Density-matrix runs cap the selected width at 4. Stabilizer routes ignore it.
-        trajectories: Nonnegative number of noise trajectories for a static noisy
-            state-vector run in ``"average"`` mode. The default, 0, selects 1060.
+        trajectories: Number of noise trajectories, from 0 to 10,000,000, for a static
+            noisy state-vector run in ``"average"`` mode. The default, 0, selects 1060.
             Other routes and ``"per_trajectory"`` mode ignore this value.
         sampling_mode: ``"average"`` (default) samples each trajectory and rescales the
             combined counts to ``shots``. ``"per_trajectory"`` uses one trajectory per
@@ -158,8 +160,9 @@ def simulate(source: Source, *, shots: int = 1024, seed: int = 0, device: str = 
             with unsupported gates or non-Pauli noise. CLI exit code 5.
         ResourceError: ``RESOURCE_MEMORY_INFEASIBLE`` if the route's memory estimate
             exceeds available memory; ``RESOURCE_ALLOC_FAILED`` for an allocation
-            failure during execution; ``RESOURCE_LIMIT`` if parsing reaches the
-            interpreter's recursion limit. CLI exit code 8.
+            failure during execution; ``RESOURCE_LIMIT`` if the circuit
+            expands to too many operations or parsing reaches the interpreter's
+            recursion limit. CLI exit code 8.
 
     Examples:
         Run a circuit saved as ``bell.qasm``::

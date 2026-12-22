@@ -497,7 +497,7 @@ BAD_OPTIONS = [
     {"shots": "10"}, {"seed": -1}, {"seed": 1 << 64}, {"seed": 1.5}, {"seed": False},
     {"precision": "half"}, {"precision": "single precision"}, {"precision": None},
     {"fusion": -1}, {"fusion": 11}, {"fusion": 2.0}, {"fusion": True},
-    {"trajectories": -1}, {"trajectories": 0.5},
+    {"trajectories": -1}, {"trajectories": 0.5}, {"trajectories": MAX_SHOTS + 1},
     {"sampling_mode": "mean"}, {"sampling_mode": ["average"]},
     {"return_statevector": 1}, {"return_statevector": "yes"},
 ]
@@ -650,6 +650,7 @@ def test_wrong_source_type() -> None:
     with pytest.raises(UsageError) as exc:
         simulate(b"OPENQASM 3.0;", device="cpu")
     assert exc.value.code == "USAGE_BAD_VALUE"
+    assert "qiskit.qasm3.dumps(circuit)" in exc.value.hint
 
 
 def test_to_json(backend: Backend) -> None:
@@ -671,7 +672,9 @@ def test_to_json(backend: Backend) -> None:
 
 
 def test_package_exports() -> None:
-    assert set(qhubsim.__all__) >= {"simulate", "Result", "RunOptions", "__version__"}
+    assert set(qhubsim.__all__) >= {"QhubSimError", "simulate", "Result", "RunOptions",
+                                    "__version__"}
+    assert issubclass(UsageError, qhubsim.QhubSimError)
     assert qhubsim.simulate is simulate
 
 

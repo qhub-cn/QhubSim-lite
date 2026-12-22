@@ -1107,11 +1107,35 @@ def chunk_shots(num_qubits: int, measured: int, clbits: int, shots: int, noisy: 
     return max(64, min(fit, -(-shots // 64) * 64))
 
 
-def static_bytes(num_qubits: int, measured: int, clbits: int, shots: int, noisy: bool) -> int:
+_KEY_BYTES = 288
+"""Bytes a distinct outcome takes beside its characters: the headers of its two keys, its slots
+in the three dicts ``_key_strings`` holds at once, and its place in the sort."""
+
+
+def counts_bytes(random_bits: int, clbits: int, shots: int) -> int:
+    """The most bytes the counts of a tableau route take.
+
+    Each distinct outcome is held as a packed key (``_tally``) and as a string of ``clbits``
+    characters (``_key_strings``).
+
+    Args:
+        random_bits: The bits that fix an outcome: there are at most ``2**random_bits``.
+        clbits: The clbits, the key's width.
+        shots: The shots requested, which bound the distinct outcomes too.
+
+    Returns:
+        The bytes.
+    """
+    return min(shots, 1 << random_bits) * (_KEY_BYTES + clbits + -(-clbits // 8))
+
+
+def static_bytes(num_qubits: int, measured: int, clbits: int, shots: int, noisy: bool,
+                 random_bits: int) -> int:
     """The most bytes the static route holds.
 
-    The tableau with a coin per measured qubit (``tableau_bytes``); A bit-packed three
-    times over (the forms, their distinct rows and ``np.unique``'s sort); one chunk of arrays
+    The counts (``counts_bytes``); the tableau with a coin per measured qubit
+    (``tableau_bytes``); A bit-packed three times over (the forms, their distinct rows and
+    ``np.unique``'s sort); one chunk of arrays
     (``chunk_shots``, ``_static_shot_bytes``) and one block of the coin evaluation
     (``_coin_block_bytes``).
 
@@ -1121,6 +1145,7 @@ def static_bytes(num_qubits: int, measured: int, clbits: int, shots: int, noisy:
         clbits: The clbits.
         shots: The shots requested.
         noisy: Whether the circuit has a channel.
+        random_bits: The bits that fix an outcome (``counts_bytes``).
 
     Returns:
         The peak bytes.
@@ -1128,7 +1153,8 @@ def static_bytes(num_qubits: int, measured: int, clbits: int, shots: int, noisy:
     chunk = chunk_shots(num_qubits, measured, clbits, shots, noisy)
     per_shot = _static_shot_bytes(num_qubits, measured, clbits, noisy)
     forms = measured * 8 * (-(-measured // 64)) + 8 * measured
-    return (tableau_bytes(num_qubits, measured) + 3 * forms + math.ceil(chunk * per_shot)
+    return (counts_bytes(random_bits, clbits, shots) + tableau_bytes(num_qubits, measured)
+            + 3 * forms + math.ceil(chunk * per_shot)
             + _coin_block_bytes(measured, chunk // 64))
 
 
@@ -1234,7 +1260,8 @@ class StaticRun(NamedTuple):
 
 def run_static(program: StaticProgram, clbit_map: Sequence[int | None], shots: int,
                coin_rng: np.random.Generator,
-               channel_keys: Callable[[int], np.ndarray]) -> StaticRun:
+               channel_keys: Callable[[int], np.ndarray],
+               check_coins: Callable[[int], None]) -> StaticRun:
     """Sample ``shots`` terminal outcomes of a lowered static Clifford circuit.
 
     Args:
@@ -1247,6 +1274,8 @@ def run_static(program: StaticProgram, clbit_map: Sequence[int | None], shots: i
         channel_keys: Maps channel occurrence c to its two uint64 seeds
             (``qhubsim.pauli_draws.pauli_words``), which draw shot t's string by
             its number, whatever the chunk.
+        check_coins: Called with the number of coins before the first shot is drawn; it
+            raises to refuse the run.
 
     Returns:
         The counts (keys over every clbit, clbit 0 rightmost, ascending) with the gates,
@@ -1272,6 +1301,7 @@ def run_static(program: StaticProgram, clbit_map: Sequence[int | None], shots: i
     forms = terminal_forms(tab, measured)
     del tab
     k = forms.num_coins
+    check_coins(k)
     if k:            # A's distinct rows: rows[inverse[i]] is measured qubit i's
         rows, inverse = np.unique(forms.words, axis=0, return_inverse=True)
         inverse = inverse.reshape(-1)
@@ -1325,5 +1355,5 @@ __all__ = ["CLIFFORD_TOL", "IDENTITY_TABLE", "STABILIZER_CHUNK_BYTES", "Clifford
            "Outcome", "PauliChannel", "StaticProgram", "StaticRun", "Tableau", "TerminalForms",
            "apply_table", "block_matrix", "chain_phase", "chunk_shots",
            "circuit_is_clifford", "clifford_offence", "clifford_table", "conjugate_frames",
-           "gate_table", "lower_static", "pair_phase", "pauli_channel", "run_static",
-           "static_bytes", "tableau_bytes", "terminal_forms"]
+           "counts_bytes", "gate_table", "lower_static", "pair_phase", "pauli_channel",
+           "run_static", "static_bytes", "tableau_bytes", "terminal_forms"]

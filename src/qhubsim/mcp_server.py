@@ -264,9 +264,9 @@ def simulate(qasm: str, shots: int = 1024, seed: int = 0, method: str = "auto",
             the CPU and record an explicit GPU request in metadata.
         precision: ``"single"`` (default) for complex64 amplitudes, or ``"double"``
             for complex128. Stabilizer routes do not store amplitudes.
-        trajectories: Nonnegative trajectory count for static noisy state-vector
-            runs in ``"average"`` mode. The default, 0, selects 1060. Other routes
-            and ``"per_trajectory"`` mode ignore it.
+        trajectories: Trajectory count, from 0 to 10,000,000, for static noisy
+            state-vector runs in ``"average"`` mode. The default, 0, selects 1060. Other
+            routes and ``"per_trajectory"`` mode ignore it.
         sampling_mode: ``"average"`` (default) samples each trajectory and rescales
             counts to ``shots``. ``"per_trajectory"`` uses one trajectory per shot.
             Only static noisy state-vector runs use this option.
@@ -364,8 +364,8 @@ def capabilities() -> dict[str, Any]:
             ``methods``, ``sampling_modes`` and ``dispatch_paths``. ``gates`` maps
             names to ``params`` (minimum and maximum parameter counts) and ``qubits``.
             ``modifiers`` lists gate modifiers. ``noise_channels`` maps channel names
-            to positional argument names. ``limits`` gives maximum shots, declared
-            qubits and classical bits, and the automatic trajectory count.
+            to positional argument names. ``limits`` gives maximum shots, trajectories,
+            declared qubits and classical bits, and the automatic trajectory count.
             ``not_supported`` lists unsupported language features; ``examples`` maps
             names to OpenQASM source. There is no ``status`` field.
     """
@@ -382,8 +382,8 @@ def capabilities() -> dict[str, Any]:
                   for name, (_, qubits) in STDGATES.items()},
         "modifiers": ["ctrl @", "negctrl @", "inv @", "pow(k) @"],
         "noise_channels": {name: list(args) for name, args in NOISE_KINDS.items()},
-        "limits": {"max_shots": MAX_SHOTS, "max_qubits": MAX_REGISTER_TOTAL,
-                   "max_clbits": MAX_REGISTER_TOTAL,
+        "limits": {"max_shots": MAX_SHOTS, "max_trajectories": MAX_SHOTS,
+                   "max_qubits": MAX_REGISTER_TOTAL, "max_clbits": MAX_REGISTER_TOTAL,
                    "auto_trajectories": AUTO_TRAJECTORIES},
         "not_supported": ["for/while loops", "def subroutines", "classical variables",
                           "timing (delay, duration, stretch, box)", "defcal",
