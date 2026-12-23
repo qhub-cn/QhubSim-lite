@@ -113,6 +113,10 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 
 Apple 芯片的机器尚未适配，速度非常有限。
 
+消费级显卡上的单精度速度（RTX 4080 SUPER 为 32 GB 改装卡），对比 Qiskit Aer 0.18.4：24 个量子比特起，三张卡上的计算时间都是 Aer + cuStateVec 的一半、Aer 的六分之一。数据见 [Performance](docs/performance.md#nvidia-rtx-cards)。
+
+![NVIDIA RTX 5090、RTX 4090 D、RTX 4080 SUPER（32 GB）：QhubSim-lite、Qiskit Aer、Qiskit Aer + cuStateVec 的计算时间，单精度](docs/_static/speed-rtx.svg)
+
 欢迎访问 [qhub.cn](https://qhub.cn)：2027 年第一季度，**量枢云平台**将上线在 H200 上运行的全量版模拟器。
 
 ## 引用

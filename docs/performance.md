@@ -1,7 +1,7 @@
 # Performance
 
 The state-vector simulator beside Qiskit Aer 0.17.2 on three devices, in single and in
-double precision.
+double precision. The last section adds three NVIDIA RTX cards in single precision.
 
 ![NVIDIA GH200, GPU: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single and double precision](_static/speed-gh200-gpu.svg)
 
@@ -65,3 +65,38 @@ on, and Aer up to 1.8 times as fast from 15 to 20. In double precision Aer leads
 **Largest circuit.** QhubSim-lite keeps the state and one temporary of the same size, so it
 stops one qubit before Aer on the GH200: at 32 qubits in single and 31 in double precision.
 On the MI250X it runs 31 and 30 qubits, Aer 31 in both.
+
+## NVIDIA RTX cards
+
+Single precision on three consumer cards, each beside Qiskit Aer 0.18.4 without and with
+cuStateVec. The circuits and parameters are those above. Seconds, the mean of the three timed
+runs:
+
+![NVIDIA RTX 5090, RTX 4090 D and RTX 4080 SUPER (32 GB): compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single precision](_static/speed-rtx.svg)
+
+| Qubits | RTX 5090: QhubSim-lite | Aer | Aer + cuStateVec | RTX 4090 D: QhubSim-lite | Aer | Aer + cuStateVec | RTX 4080 SUPER: QhubSim-lite | Aer | Aer + cuStateVec |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 0.0100 | 0.0049 | 0.0098 | 0.0063 | 0.0040 | 0.0073 | 0.0167 | 0.0052 | 0.0119 |
+| 12 | 0.0114 | 0.0070 | 0.0109 | 0.0085 | 0.0069 | 0.0085 | 0.0207 | 0.0084 | 0.0129 |
+| 14 | 0.0134 | 0.0079 | 0.0122 | 0.0084 | 0.0078 | 0.0098 | 0.0258 | 0.0085 | 0.0146 |
+| 16 | 0.0155 | 0.0181 | 0.0130 | 0.0092 | 0.0183 | 0.0122 | 0.0283 | 0.0212 | 0.0138 |
+| 18 | 0.0185 | 0.0208 | 0.0145 | 0.0108 | 0.0211 | 0.0119 | 0.0341 | 0.0250 | 0.0180 |
+| 20 | 0.0202 | 0.0344 | 0.0174 | 0.0140 | 0.0478 | 0.0145 | 0.0346 | 0.0629 | 0.0195 |
+| 22 | 0.0221 | 0.0991 | 0.0220 | 0.0139 | 0.131 | 0.0228 | 0.0407 | 0.186 | 0.0309 |
+| 24 | 0.0553 | 0.351 | 0.115 | 0.0914 | 0.522 | 0.184 | 0.132 | 0.760 | 0.269 |
+| 26 | 0.229 | 1.44 | 0.462 | 0.382 | 2.20 | 0.753 | 0.540 | 3.20 | 1.08 |
+| 28 | 0.973 | 6.11 | 1.94 | 1.63 | 9.47 | 3.19 | 2.29 | 13.75 | 4.56 |
+| 30 | 4.14 | 26.23 | 8.25 | 6.96 | 40.65 | 13.65 | 9.75 | 59.29 | 19.48 |
+| 31 | – | 54.20 | 17.04 | – | 84.25 | 28.43 | – | 122.8 | 40.40 |
+
+From 24 qubits on QhubSim-lite takes half the time of Aer with cuStateVec and a sixth of Aer
+without it, on all three cards. Up to 22 qubits a run takes at most tens of milliseconds, and
+the order depends on the card and on its host CPU. QhubSim-lite runs 30 qubits on each card and
+Aer 31.
+
+| | Version |
+|---|---|
+| Cards | RTX 5090, 32 GB, driver 580.119; RTX 4090 D, 24 GB, driver 580.119; RTX 4080 SUPER modified to 32 GB (the stock card has 16 GB), driver 595.112 |
+| QhubSim-lite | the code after the fusion planner and the batched sampling, cupy-cuda13x 14.3.0, CUDA 13.5 libraries, NumPy 2.5.5 |
+| Qiskit Aer | the `qiskit-aer-gpu` 0.18.4 wheel with its CUDA 12.9 libraries and cuStateVec 1.6.0, Qiskit 2.6.3 |
+| Python | 3.12.13 |
