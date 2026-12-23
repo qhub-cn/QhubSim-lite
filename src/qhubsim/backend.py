@@ -37,6 +37,9 @@ _NO_DEVICE_HINT = (
 _RUNTIME_HINT = (
     "the CUDA (or ROCm) runtime and NVRTC (hipRTC) libraries must match the CuPy wheel and be "
     "on the library path (CUDA_PATH / LD_LIBRARY_PATH, or ROCM_HOME); or use the CPU backend")
+_BUSY_HINT = (
+    "another process may hold the GPU: in the compute mode Exclusive_Process it accepts one at a "
+    "time (nvidia-smi -q -d COMPUTE); wait for that process, or use the CPU backend")
 
 _CUPY_LIBRARY_ERRORS = frozenset({"CUDARuntimeError", "CUDADriverError", "CUBLASError",
                                   "CUSOLVERError", "CURANDError", "CUFFTError"})
@@ -252,9 +255,10 @@ def _cupy_backend() -> Backend:
         # kernel compiler does not load fails here, not in the middle of a simulation.
         probe = float((cupy.arange(4, dtype=cupy.float32) * 2).sum())
     except Exception as exc:
+        hint = _BUSY_HINT if "cudaErrorDevicesUnavailable" in str(exc) else _RUNTIME_HINT
         raise EngineError("ENGINE_NOT_BUILT",
                           f"CuPy {cupy.__version__} found a GPU but cannot run a kernel on "
-                          f"it ({_describe(exc)})", hint=_RUNTIME_HINT) from exc
+                          f"it ({_describe(exc)})", hint=hint) from exc
     if probe != 12.0:
         raise EngineError("ENGINE_NOT_BUILT",
                           f"CuPy {cupy.__version__} computed 2*(0+1+2+3) = {probe} on the GPU",

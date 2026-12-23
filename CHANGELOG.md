@@ -11,6 +11,8 @@
 - `--output /dev/stdout`, `/dev/stderr`, `/dev/fd/N` and `/proc/self/fd/N` write to the open
   descriptor and keep what a redirected file already holds; an empty `--output` is refused
   before the run.
+- A GPU that another process holds in exclusive compute mode is reported as busy, not as a
+  library mismatch.
 - The memory check of the stabilizer routes includes the counts.
 - The memory of a mid-circuit measurement stays within the checked estimate on the CPU.
 - `trajectories` is at most 10,000,000; the MCP tool `capabilities` reports the limit.

@@ -412,6 +412,15 @@ def test_engine_not_built_says_why(monkeypatch: pytest.MonkeyPatch,
                for r in caplog.records), [r.getMessage() for r in caplog.records]
 
 
+def test_a_busy_gpu_is_not_blamed_on_the_libraries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A GPU in exclusive compute mode that another process holds: the hint says so."""
+    busy = RuntimeError("cudaErrorDevicesUnavailable: CUDA-capable device(s) is/are busy")
+    monkeypatch.setitem(sys.modules, "cupy", _fake_cupy(probe=busy))
+    with pytest.raises(EngineError) as ei:
+        get_backend("gpu")
+    assert ei.value.hint.startswith("another process may hold the GPU")
+
+
 def test_a_working_stand_in_is_used_and_named() -> None:
     """The stand-in with a device and a right kernel is taken, named from its properties."""
     saved = sys.modules.get("cupy")
