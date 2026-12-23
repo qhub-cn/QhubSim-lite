@@ -2,10 +2,10 @@
 """The command line: ``python -m qhubsim`` and the ``qhubsim`` console script.
 
 Most cases run the CLI in a subprocess (``sys.executable -m qhubsim``) on the CPU,
-as a user would; one runs it on each backend; the uncaught-exception path is driven in
-process, where ``simulate`` can be replaced. Errors follow ``docs/reference.md`` ("Errors
-and exit codes"): the error block on stderr, the family's exit code, and the error record
-in ``--output``.
+as a user would. One runs it on each backend, in process, since a GPU may accept only one
+process; the uncaught-exception path is also driven in process, where ``simulate`` can be
+replaced. Errors follow ``docs/reference.md`` ("Errors and exit codes"): the error block on
+stderr, the family's exit code, and the error record in ``--output``.
 """
 
 from __future__ import annotations
@@ -108,10 +108,8 @@ def test_string_options_ignore_case_and_spaces(tmp_path: Path) -> None:
 def test_runs_on_each_backend(backend: Backend, tmp_path: Path) -> None:
     out = tmp_path / "out.json"
     device = "cpu" if backend.name == "numpy" else "gpu"
-    proc = run_cli("--input", str(FIXTURES / "ghz12.qasm"), "--output", str(out),
-                   "--shots", "1000", "--device", device, "--method", "statevector",
-                   cwd=tmp_path)
-    assert proc.returncode == 0, proc.stderr
+    assert cli_mod.main(["--input", str(FIXTURES / "ghz12.qasm"), "--output", str(out),
+                         "--shots", "1000", "--device", device, "--method", "statevector"]) == 0
     blob = read_json(out)
     assert blob["engine"] == backend.name and blob["metadata"]["backend"] == backend.name
     assert set(blob["counts"]) == {"0" * 12, "1" * 12}
