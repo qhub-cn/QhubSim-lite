@@ -72,7 +72,7 @@ Single precision on three consumer cards, each beside Qiskit Aer 0.18.4 without 
 cuStateVec. The circuits and parameters are those above. Seconds, the mean of the three timed
 runs:
 
-![NVIDIA RTX 5090, RTX 4090 D and RTX 4080 SUPER (32 GB): compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single precision](_static/speed-rtx.svg)
+![NVIDIA RTX 5090, RTX 4090 D and RTX 4080 SUPER: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single precision](_static/speed-rtx.svg)
 
 | Qubits | RTX 5090: QhubSim-lite | Aer | Aer + cuStateVec | RTX 4090 D: QhubSim-lite | Aer | Aer + cuStateVec | RTX 4080 SUPER: QhubSim-lite | Aer | Aer + cuStateVec |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -96,7 +96,7 @@ Aer 31.
 
 | | Version |
 |---|---|
-| Cards | RTX 5090, 32 GB, driver 580.119; RTX 4090 D, 24 GB, driver 580.119; RTX 4080 SUPER modified to 32 GB (the stock card has 16 GB), driver 595.112 |
+| Cards | RTX 5090, 32 GB, driver 580.119; RTX 4090 D, 24 GB, driver 580.119; RTX 4080 SUPER, 32 GB, driver 595.112 |
 | QhubSim-lite | the code after the fusion planner and the batched sampling, cupy-cuda13x 14.3.0, CUDA 13.5 libraries, NumPy 2.5.5 |
 | Qiskit Aer | the `qiskit-aer-gpu` 0.18.4 wheel with its CUDA 12.9 libraries and cuStateVec 1.6.0, Qiskit 2.6.3 |
 | Python | 3.12.13 |

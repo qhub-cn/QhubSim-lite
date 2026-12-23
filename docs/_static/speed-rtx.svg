@@ -2756,7 +2756,7 @@ L 803.830568 125.808728
     </g>
    </g>
    <g id="text_50">
-    <!-- RTX 4080 SUPER, 32 GB, modified -->
+    <!-- RTX 4080 SUPER, 32 GB -->
     <g style="fill: #191919" transform="translate(580.358237 53.000045) scale(0.105 -0.105)">
      <defs>
       <path id="DejaVuSans-38" d="M 556 4666 
@@ -2812,35 +2812,6 @@ L 628 0
 L 628 4666 
 z
 " transform="scale(0.015625)"/>
-      <path id="DejaVuSans-13af" d="M 3431 3500 
-L 3431 0 
-L 2853 0 
-L 2853 3053 
-L 1275 3053 
-L 1275 0 
-L 697 0 
-L 697 3053 
-L 147 3053 
-L 147 3500 
-L 697 3500 
-L 697 3744 
-Q 697 4316 967 4589 
-Q 1238 4863 1797 4863 
-L 2375 4863 
-L 2375 4384 
-L 1825 4384 
-Q 1516 4384 1395 4259 
-Q 1275 4134 1275 3809 
-L 1275 3500 
-L 3431 3500 
-z
-M 2853 4856 
-L 3431 4856 
-L 3431 4128 
-L 2853 4128 
-L 2853 4856 
-z
-" transform="scale(0.015625)"/>
      </defs>
      <use xlink:href="#DejaVuSans-35"/>
      <use xlink:href="#DejaVuSans-37" transform="translate(62.203125 0)"/>
@@ -2863,15 +2834,6 @@ z
      <use xlink:href="#DejaVuSans-3" transform="translate(1030.296875 0)"/>
      <use xlink:href="#DejaVuSans-2a" transform="translate(1062.078125 0)"/>
      <use xlink:href="#DejaVuSans-25" transform="translate(1139.5625 0)"/>
-     <use xlink:href="#DejaVuSans-f" transform="translate(1208.171875 0)"/>
-     <use xlink:href="#DejaVuSans-3" transform="translate(1239.953125 0)"/>
-     <use xlink:href="#DejaVuSans-50" transform="translate(1271.734375 0)"/>
-     <use xlink:href="#DejaVuSans-52" transform="translate(1369.140625 0)"/>
-     <use xlink:href="#DejaVuSans-47" transform="translate(1430.328125 0)"/>
-     <use xlink:href="#DejaVuSans-4c" transform="translate(1493.8125 0)"/>
-     <use xlink:href="#DejaVuSans-13af" transform="translate(1521.59375 0)"/>
-     <use xlink:href="#DejaVuSans-48" transform="translate(1584.578125 0)"/>
-     <use xlink:href="#DejaVuSans-47" transform="translate(1646.109375 0)"/>
     </g>
    </g>
   </g>

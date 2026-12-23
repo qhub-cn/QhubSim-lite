@@ -130,11 +130,10 @@ compute time on a logarithmic scale; lower is faster.
 
 Apple silicon is not yet supported as a target, and speed there is very limited.
 
-Single precision on consumer cards (the RTX 4080 SUPER is one modified to 32 GB) beside
-Qiskit Aer 0.18.4: from 24 qubits on, half the compute time of Aer with cuStateVec and a sixth
-of Aer's on all three. [Performance](docs/performance.md#nvidia-rtx-cards) has the numbers.
+Single-precision speed on consumer cards beside Qiskit Aer 0.18.4.
+[Performance](docs/performance.md#nvidia-rtx-cards) has the numbers.
 
-![NVIDIA RTX 5090, RTX 4090 D and RTX 4080 SUPER (32 GB): compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single precision](docs/_static/speed-rtx.svg)
+![NVIDIA RTX 5090, RTX 4090 D and RTX 4080 SUPER: compute time of QhubSim-lite, Qiskit Aer and Qiskit Aer with cuStateVec, single precision](docs/_static/speed-rtx.svg)
 
 Visit [qhub.cn](https://qhub.cn): in the first quarter of 2027 the **Liangshu cloud
 platform** (量枢云平台) will offer the full simulator, running on H200 GPUs.
