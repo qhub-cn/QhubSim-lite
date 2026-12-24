@@ -17,9 +17,9 @@ double precision. The last section adds three NVIDIA RTX cards in single precisi
 | the GH200's CPU, 70 Neoverse-V2 cores | NumPy 2.4.6 and its OpenBLAS, 70 threads | 70 threads |
 | one GCD of an AMD MI250X, 64 GiB | amd-cupy 13.5.1, ROCm 7.0.2 | built for ROCm 7.2.3 |
 
-Python 3.11 throughout. On each device the simulators ran one after the other in one job on
-one node. The GH200 ran QhubSim-lite 0.0.1, the MI250X the code with the fusion planner that
-followed it.
+Python 3.11, and 3.10 for Aer on the GH200. On each device the simulators ran one after the
+other in one job on one node. QhubSim-lite ran the code that follows 0.0.1, with the fusion
+planner.
 
 ## Circuits
 
@@ -53,9 +53,9 @@ precisions. cuStateVec gains Aer 8 % in single precision and nothing in double. 
 qubits Aer is level or faster; below 15, where a run takes a few milliseconds, Aer without
 cuStateVec needs half the time.
 
-**GH200 CPU.** In single precision QhubSim-lite is 1.1 to 1.3 times as fast from 22 qubits
-on, and Aer up to 1.8 times as fast from 15 to 20. In double precision Aer leads from 15 to
-26 qubits, by up to 2 times at 17, and the two are within 6 % from 27 qubits on.
+**GH200 CPU.** QhubSim-lite is 1.7 to 2.1 times as fast in single precision from 21 qubits
+on, and 1.4 to 1.7 times in double from 24 on. Up to 15 qubits it is 1.5 to 6.6 times as
+fast. In between it leads by up to 1.4 times, and the two are level at 18 qubits.
 
 **MI250X.** From 22 qubits on QhubSim-lite is 2.7 to 3.8 times as fast in single precision and
 1.7 to 2 times in double. Aer takes the same time in both precisions on this device

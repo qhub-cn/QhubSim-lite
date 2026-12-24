@@ -106,8 +106,8 @@ compute time on a logarithmic scale; lower is faster.
 
 - **GH200 GPU**: from 23 qubits on, 1.5 to 1.7 times as fast as Aer in both precisions; up to
   20 qubits Aer is level or faster.
-- **GH200 CPU**: in single precision 1.1 to 1.3 times as fast from 22 qubits on; in double
-  precision level with Aer from 27 qubits on, and slower before.
+- **GH200 CPU**: 1.7 to 2.1 times as fast in single precision from 21 qubits on, and 1.4 to
+  1.7 times in double from 24 on.
 - **AMD MI250X**: from 22 qubits on, 2.7 to 3.8 times as fast in single precision and 1.7 to
   2 times in double.
 

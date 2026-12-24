@@ -89,7 +89,7 @@ $ python -m qhubsim --input bell.qasm --output bell.json --shots 1000 --seed 7
 ![AMD MI250X：QhubSim-lite 与 Qiskit Aer 的计算时间，单精度和双精度](docs/_static/speed-mi250x.svg)
 
 - **GH200 GPU**：23 个量子比特起，两种精度下都比 Aer 快 1.5 到 1.7 倍；20 个量子比特以下 Aer 持平或更快。
-- **GH200 CPU**：单精度 22 个量子比特起快 1.1 到 1.3 倍；双精度 27 个量子比特起与 Aer 持平，之前 Aer 更快。
+- **GH200 CPU**：单精度 21 个量子比特起快 1.7 到 2.1 倍，双精度 24 个量子比特起快 1.4 到 1.7 倍。
 - **AMD MI250X**：22 个量子比特起，单精度快 2.7 到 3.8 倍，双精度快 1.7 到 2 倍。
 
 实验环境、线路和参数见 [Performance](docs/performance.md)。
