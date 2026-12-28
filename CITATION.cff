@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+title: QhubSim-lite
+message: If QhubSim-lite helps your work, please cite the article below.
+type: software
+authors:
+  - family-names: Liu
+    given-names: Shusen
+    email: shusen88.liu@gmail.com
+repository-code: https://github.com/qhub-cn/QhubSim-lite
+url: https://qhub-cn.github.io/QhubSim-lite/
+license: AGPL-3.0-or-later
+preferred-citation:
+  type: article
+  title: >-
+    QSimAdv: A Late-Bound, Vendor-Agnostic Architecture for High-Performance
+    Quantum-Circuit Simulation
+  authors:
+    - family-names: Liu
+      given-names: Shusen
+    - family-names: Elahi
+      given-names: Pascal Jahan
+    - family-names: Sun
+      given-names: Wenyun
+    - family-names: Lv
+      given-names: Shenjin
+    - family-names: Shan
+      given-names: Xiaohan
+    - family-names: Varetto
+      given-names: Ugo
+  year: 2026
+  journal: arXiv
+  identifiers:
+    - type: other
+      value: arXiv:2608.16940
+  url: https://arxiv.org/abs/2608.16940

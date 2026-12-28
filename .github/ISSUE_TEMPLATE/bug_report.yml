@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Bug report
+description: A wrong result, a crash or an error that should not occur
+labels: [bug]
+body:
+  - type: textarea
+    id: circuit
+    attributes:
+      label: Circuit and call
+      description: The smallest OpenQASM 3 circuit and the call or command that show the problem.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed
+      description: The counts, the error block (code and reason) or the traceback.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: QhubSim-lite version
+      description: The output of `python -c "import qhubsim; print(qhubsim.__version__)"`, or the commit.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Python, NumPy and CuPy versions, the operating system, and the GPU if one is used.
+    validations:
+      required: true

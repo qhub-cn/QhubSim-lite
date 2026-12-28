@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "qhubsim": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "qhubsim-lite[mcp] @ git+https://github.com/qhub-cn/QhubSim-lite.git",
+        "qhubsim-mcp"
+      ]
+    }
+  }
+}

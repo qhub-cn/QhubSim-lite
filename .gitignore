@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+wheels/
+*.whl
+*.tar.gz
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tools
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+junit*.xml
+
+# Editors and systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# The documentation site built by sphinx-build
+/docs/_build/
+
+# Local settings and secrets
+.env
+.env.*
+
+# Coding assistants: their instructions, settings and session files stay local
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.claude/
+.codex/
+.gemini/
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.clinerules
+.roo/
+.continue/
+.aider*
+.github/copilot-instructions.md
+.mcp.json

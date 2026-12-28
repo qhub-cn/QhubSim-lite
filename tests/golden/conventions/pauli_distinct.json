@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "reference_run": "reference-2026-11",
+  "seed": 0,
+  "shots": 100000,
+  "input_sha256": "3a95e3dda4cafbe3a8f6ba5d6a7f24989a00c58c40dfa376464e1d4da55f4de9",
+  "counts": {
+    "000": 68034,
+    "001": 5227,
+    "010": 12723,
+    "011": 1004,
+    "100": 10155,
+    "101": 754,
+    "110": 1964,
+    "111": 139
+  },
+  "metadata": {
+    "dispatch_path": "stabilizer"
+  }
+}
