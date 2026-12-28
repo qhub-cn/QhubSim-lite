@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.2
+
+- Installs from PyPI: `pip install qhubsim-lite`. The README, the installation guide and the MCP
+  configurations use it.
+- The figures and links of the README work on the PyPI project page.
+- A new package summary.
+
 ## 0.0.1
 
 The first release of QhubSim-lite, a quantum circuit simulator in pure Python.

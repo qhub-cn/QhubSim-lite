@@ -74,7 +74,7 @@ The timings, in seconds, differ from run to run and are shown as `…`.
 
 ```json
 {
-  "qhubsim_version": "0.0.1",
+  "qhubsim_version": "0.0.2",
   "status": "ok",
   "engine": "numpy",
   "seed": 0,
@@ -263,7 +263,7 @@ The marker comment is the file's first line, so the error is on line 6. `bad.jso
 
 ```json
 {
-  "qhubsim_version": "0.0.1",
+  "qhubsim_version": "0.0.2",
   "status": "error",
   "error": {
     "code": "E_CIRCUIT_INDEX_RANGE",

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "qhubsim-lite"
 dynamic = ["version"]
-description = "Pure-Python (NumPy / CuPy) OpenQASM 3 simulator: state vector, density matrix and stabilizer tableau"
+description = "QhubSim-lite by QHub — A high-performance, pure-Python OpenQASM 3 quantum circuit simulator with CPU and GPU acceleration, supporting state vector, density matrix and stabilizer simulation."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE"]

@@ -97,7 +97,7 @@ The other workflows:
 | `pages.yml` | push to `main` | builds and publishes the site, with the coverage report |
 | `selfhosted.yml` | push to `main`, never a pull request | the whole suite on a maintainer's machine, on its GPU when it has one |
 | `security.yml` | daily and every pull request | `pip-audit` on the dependencies, `bandit` and CodeQL on the code |
-| `release.yml` | a tag `v<version>` | checks the version, packages as CI does, creates the GitHub release |
+| `release.yml` | a tag `v<version>` | checks the version, packages as CI does, creates the GitHub release and publishes to PyPI |
 
 ## Releasing
 
@@ -110,7 +110,11 @@ The other workflows:
 On the tag, `release.yml` checks that the tag names the version, builds and checks the
 packages as CI does, and creates the GitHub release with the sdist, the wheel, their SHA-256
 sums and the changelog entry. It also uploads both files to PyPI, by trusted publishing,
-once the repository variable `PYPI_PUBLISH` is `true`.
+while the repository variable `PYPI_PUBLISH` is `true`. PyPI never takes a second upload of a
+version, so a correction to a release is a new version.
+
+`README.md` is also the project page on PyPI, where relative links do not work: its links and
+images are full URLs.
 
 ## Docstrings
 

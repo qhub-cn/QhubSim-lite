@@ -6,9 +6,10 @@
 #      pypi      the two files on PyPI, by trusted publishing (no token or secret)
 # Run by hand (workflow_dispatch) it is a dry run: stages 1 and 2 only, on any branch or tag.
 #
-# PyPI is off until the repository variable PYPI_PUBLISH is `true`. Before turning it on,
-# register this repository, the workflow file `release.yml` and the environment `pypi` as a
-# trusted publisher of the project `qhubsim-lite` on pypi.org.
+# The PyPI job runs while the repository variable PYPI_PUBLISH is `true`. The trusted publisher
+# of the project `qhubsim-lite` on pypi.org is this repository, the workflow file `release.yml`
+# and the environment `pypi`. PyPI never takes a second upload of a version: a correction needs
+# a new version, not a moved tag.
 name: Release
 
 on:

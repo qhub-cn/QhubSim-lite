@@ -10,7 +10,7 @@ a ``QhubSimError``. For repeated runs, parse the circuit once with ``qhubsim.qas
 and pass it with ``RunOptions`` to ``qhubsim.engine.run``.
 """
 
-__version__ = "0.0.1"   # a literal: pyproject.toml reads it without importing the package
+__version__ = "0.0.2"   # a literal: pyproject.toml reads it without importing the package
 
 import os as _os
 import platform as _platform

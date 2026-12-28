@@ -6,14 +6,13 @@ tested platforms.
 ## Install
 
 QhubSim-lite needs Python 3.10 or later and NumPy 1.26 or later; pip installs NumPy with it.
-From a clone of the repository:
 
 ```bash
-pip install .                 # the qhubsim package and the qhubsim command
-pip install -e ".[test]"      # or editable, with pytest, to work on the code
+pip install qhubsim-lite      # the qhubsim package and the qhubsim command
 ```
 
-A release wheel installs the same way: `pip install qhubsim_lite-<version>-py3-none-any.whl`.
+To work on the code, install a clone of the repository in editable mode, with pytest:
+`pip install -e ".[test]"`.
 
 ## NVIDIA GPUs (CUDA)
 
@@ -36,7 +35,7 @@ for, with `ROCM_HOME` pointing at it when CuPy is imported:
 
 ```bash
 export ROCM_HOME=<your ROCm 7.0.2 directory>     # for example /opt/rocm-7.0.2
-pip install .
+pip install qhubsim-lite
 pip install amd-cupy --extra-index-url=https://pypi.amd.com/rocm-7.0.2/simple
 ```
 
@@ -63,8 +62,8 @@ if backend.name == "numpy":
         print(err.hint)
 ```
 
-It prints `0.0.1 cupy cuda:0 NVIDIA H200` on an H200, `0.0.1 cupy hip:0 AMD Instinct
-MI250X` on an MI250X, and `0.0.1 numpy cpu` without a usable GPU, followed by the reason:
+It prints `0.0.2 cupy cuda:0 NVIDIA H200` on an H200, `0.0.2 cupy hip:0 AMD Instinct
+MI250X` on an MI250X, and `0.0.2 numpy cpu` without a usable GPU, followed by the reason:
 CuPy is not installed, no device is visible, or its libraries are not found.
 
 ## Tested platforms
