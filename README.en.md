@@ -32,7 +32,7 @@ noise and mid-circuit measurement.
 You need Python 3.10 or later:
 
 ```bash
-pip install git+https://github.com/qhub-cn/QhubSim-lite.git
+pip install qhubsim-lite
 ```
 
 To use a GPU, install the CuPy build that matches your system, for example

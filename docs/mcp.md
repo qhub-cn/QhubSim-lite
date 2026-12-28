@@ -9,7 +9,7 @@ assistant can write an OpenQASM 3 circuit, run it and read the counts on its own
 Install the package with the `mcp` extra:
 
 ```bash
-pip install "qhubsim-lite[mcp] @ git+https://github.com/qhub-cn/QhubSim-lite.git"
+pip install "qhubsim-lite[mcp]"
 ```
 
 This adds the command `qhubsim-mcp`, which serves over stdio, and version 2 or later of
@@ -44,9 +44,7 @@ With [uv](https://docs.astral.sh/uv/), the client can fetch and start the server
   "mcpServers": {
     "qhubsim": {
       "command": "uvx",
-      "args": ["--from",
-               "qhubsim-lite[mcp] @ git+https://github.com/qhub-cn/QhubSim-lite.git",
-               "qhubsim-mcp"]
+      "args": ["--from", "qhubsim-lite[mcp]", "qhubsim-mcp"]
     }
   }
 }

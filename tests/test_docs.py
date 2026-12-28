@@ -8,8 +8,8 @@ exists and has the section the hint names.
 
 An anchor is matched as GitHub makes it from a heading: lower case, every character that is
 not a letter, a digit, a space, ``-`` or ``_`` dropped, each space turned into ``-``, and
-``-1``, ``-2``, ... appended to repeats. Links that leave the repository are not followed:
-the suite checks this repository's files alone.
+``-1``, ``-2``, ... appended to repeats. A full URL of a file on this repository's ``main`` is
+checked as the file it names; other links that leave the repository are not followed.
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _HEADING = re.compile(r"^#{1,6}\s+(.*?)(?:\s+#+)?\s*$")
 _CODE_SPAN = re.compile(r"`[^`]*`")
 _LINK = re.compile(r"\[[^\]\[]*\]\(([^)\s]+)\)")
+_OWN = re.compile(r"^https://(?:github\.com/qhub-cn/QhubSim-lite/blob|"
+                  r"raw\.githubusercontent\.com/qhub-cn/QhubSim-lite)/main/")
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _HINT = re.compile(r"QhubSim-lite's ((?:docs/)?[\w.-]+\.md)(?:, '([^']+)')?")
 
@@ -92,10 +94,11 @@ def test_relative_links_resolve() -> None:
     cache: dict[Path, set[str]] = {}
     for doc in DOCUMENTS:
         for line, target in links(doc.read_text(encoding="utf-8")):
-            if _SCHEME.match(target):                   # https:, mailto: and the like
+            own = _OWN.match(target)
+            if _SCHEME.match(target) and not own:       # https:, mailto: and the like
                 continue
-            path, _, anchor = target.partition("#")
-            dest = (doc.parent / path).resolve() if path else doc
+            path, _, anchor = target[own.end() if own else 0:].partition("#")
+            dest = ((LITE if own else doc.parent) / path).resolve() if path else doc
             if not dest.is_relative_to(LITE):
                 continue
             where = f"{doc.relative_to(LITE).as_posix()}:{line}: ({target})"
@@ -111,6 +114,15 @@ def test_relative_links_resolve() -> None:
                     bad.append(f"{where}: no heading there has this anchor")
     assert not bad, "\n".join(bad)
     assert checked >= 50, f"only {checked} links checked: is the extraction broken?"
+
+
+def test_the_pypi_page_has_no_relative_link() -> None:
+    """``README.md`` is the project page on PyPI, which does not resolve relative links; its
+    images come from the raw address, since a ``blob`` page is not an image."""
+    text = (LITE / "README.md").read_text(encoding="utf-8")
+    assert [t for _, t in links(text) if not _SCHEME.match(t)] == []
+    images = [t for t in re.findall(r"!\[[^\]\[]*\]\(([^)\s]+)\)", text) if _OWN.match(t)]
+    assert len(images) == 4 and all("raw.githubusercontent.com" in t for t in images)
 
 
 def test_hints_name_documented_sections() -> None:
