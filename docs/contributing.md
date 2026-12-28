@@ -97,6 +97,7 @@ The other workflows:
 | `pages.yml` | push to `main` | builds and publishes the site, with the coverage report |
 | `selfhosted.yml` | push to `main`, never a pull request | the whole suite on a maintainer's machine, on its GPU when it has one |
 | `security.yml` | daily and every pull request | `pip-audit` on the dependencies, `bandit` and CodeQL on the code |
+| `gitee.yml` | push to `main`, a tag `v*`, by hand | copies `main` and the tags to the mirror on Gitee |
 | `release.yml` | a tag `v<version>` | checks the version, packages as CI does, creates the GitHub release and publishes to PyPI |
 
 ## Releasing

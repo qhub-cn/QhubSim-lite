@@ -122,7 +122,8 @@ def test_the_pypi_page_has_no_relative_link() -> None:
     text = (LITE / "README.md").read_text(encoding="utf-8")
     assert [t for _, t in links(text) if not _SCHEME.match(t)] == []
     images = [t for t in re.findall(r"!\[[^\]\[]*\]\(([^)\s]+)\)", text) if _OWN.match(t)]
-    assert len(images) == 4 and all("raw.githubusercontent.com" in t for t in images)
+    assert len(images) == 4
+    assert all(t.startswith("https://raw.githubusercontent.com/") for t in images)
 
 
 def test_hints_name_documented_sections() -> None:
