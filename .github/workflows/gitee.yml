@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Mirror `main` and the release tags to https://gitee.com/qhub-cn/QhubSim-lite.
+# Mirror `main`, the release tags and the releases to https://gitee.com/qhub-cn/QhubSim-lite.
 #
 # The mirror is one-way: work happens on GitHub, and what is on Gitee's `main` is replaced. Off
 # until the repository variable GITEE_MIRROR is `true`. The secret GITEE_SSH_KEY, in the
 # environment `gitee`, is a key made for this job alone, with push access to the mirror.
+# GITEE_TOKEN, beside it, is a Gitee token with the scope `projects`, which the releases need;
+# without it they are skipped. release.yml calls this workflow once the GitHub release exists.
 name: Gitee mirror
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -21,10 +23,10 @@ concurrency:
 
 jobs:
   mirror:
-    name: main and tags to Gitee
+    name: main, tags and releases to Gitee
     if: ${{ vars.GITEE_MIRROR == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment:
       name: gitee
       url: https://gitee.com/qhub-cn/QhubSim-lite
@@ -46,3 +48,13 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
           git push --force --prune git@gitee.com:qhub-cn/QhubSim-lite.git \
               '+refs/remotes/origin/main:refs/heads/main' '+refs/tags/v*:refs/tags/v*'
+      - name: Releases
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+              echo "::warning::no secret GITEE_TOKEN: the releases are not copied to Gitee"
+              exit 0
+          fi
+          bash .github/scripts/gitee_releases.sh "$GITHUB_REPOSITORY"

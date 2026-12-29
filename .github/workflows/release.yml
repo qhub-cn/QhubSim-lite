@@ -4,6 +4,7 @@
 #   2. package   the sdist and the wheel, built, checked and run (package.yml, as in CI)
 #   3. github    the GitHub release: the two files, their SHA-256 sums, the changelog entry
 #      pypi      the two files on PyPI, by trusted publishing (no token or secret)
+#   4. gitee     the tag and the GitHub release, copied to the mirror on Gitee (gitee.yml)
 # Run by hand (workflow_dispatch) it is a dry run: stages 1 and 2 only, on any branch or tag.
 #
 # The PyPI job runs while the repository variable PYPI_PUBLISH is `true`. The trusted publisher
@@ -116,3 +117,8 @@ jobs:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  gitee:
+    needs: github
+    uses: ./.github/workflows/gitee.yml
+    secrets: inherit
